@@ -6,8 +6,13 @@ import '../lock/app_lock_screen.dart';
 import 'locker_screen.dart';
 
 class LockerGate extends StatefulWidget {
-  const LockerGate({super.key, required this.store});
+  const LockerGate({
+    super.key,
+    required this.store,
+    required this.onAddPrivate,
+  });
   final ScrapStore store;
+  final VoidCallback onAddPrivate;
   @override
   State<LockerGate> createState() => _LockerGateState();
 }
@@ -47,7 +52,7 @@ class _LockerGateState extends State<LockerGate> {
 
   @override
   Widget build(BuildContext context) => _unlocked
-      ? LockerScreen(store: widget.store)
+      ? LockerScreen(store: widget.store, onAddPrivate: widget.onAddPrivate)
       : AppLockScreen(
           onUnlock: _unlock,
           isUnlocking: _unlocking,

@@ -4,11 +4,20 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 
 import '../../state/scrap_store.dart';
+import '../../models/scrap.dart';
 
 class AddScrapScreen extends StatefulWidget {
-  const AddScrapScreen({super.key, required this.store, required this.onSaved});
+  const AddScrapScreen({
+    super.key,
+    required this.store,
+    required this.onSaved,
+    this.initialPrivate = false,
+    this.existing,
+  });
   final ScrapStore store;
   final VoidCallback onSaved;
+  final bool initialPrivate;
+  final Scrap? existing;
 
   @override
   State<AddScrapScreen> createState() => _AddScrapScreenState();
@@ -21,7 +30,24 @@ class _AddScrapScreenState extends State<AddScrapScreen> {
   final _songUrlController = TextEditingController();
   String? _collectionId;
   List<XFile> _images = [];
+  List<String> _savedImagePaths = [];
   var _saving = false;
+  late bool _isPrivate = widget.initialPrivate;
+
+  @override
+  void initState() {
+    super.initState();
+    final existing = widget.existing;
+    if (existing != null) {
+      _titleController.text = existing.title;
+      _noteController.text = existing.note;
+      _songTitleController.text = existing.songTitle ?? '';
+      _songUrlController.text = existing.songUrl ?? '';
+      _collectionId = existing.collectionId;
+      _savedImagePaths = [...existing.imagePaths];
+      _isPrivate = existing.isPrivate;
+    }
+  }
 
   @override
   void dispose() {
@@ -40,9 +66,9 @@ class _AddScrapScreenState extends State<AddScrapScreen> {
             collections.any((item) => item.id == _collectionId)
         ? _collectionId!
         : collections.first.id;
-    return ColoredBox(
-      color: const Color(0xfff7f5f1),
-      child: Padding(
+    return Scaffold(
+      backgroundColor: const Color(0xfff7f5f1),
+      body: Padding(
         padding: const EdgeInsets.all(32),
         child: Center(
           child: ConstrainedBox(
@@ -50,12 +76,14 @@ class _AddScrapScreenState extends State<AddScrapScreen> {
             child: ListView(
               children: [
                 Text(
-                  'MAKE A MEMORY',
+                  widget.existing == null ? 'MAKE A MEMORY' : 'EDIT MEMORY',
                   style: Theme.of(context).textTheme.labelLarge,
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Tuck away a little world',
+                  widget.existing == null
+                      ? 'Tuck away a little world'
+                      : 'Change the bits that matter',
                   style: Theme.of(context).textTheme.displaySmall,
                 ),
                 const SizedBox(height: 8),
@@ -108,6 +136,18 @@ class _AddScrapScreenState extends State<AddScrapScreen> {
                             ? null
                             : (value) => setState(() => _collectionId = value),
                       ),
+                      const SizedBox(height: 8),
+                      SwitchListTile.adaptive(
+                        value: _isPrivate,
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Keep this in the Locker'),
+                        subtitle: const Text(
+                          'It will only appear after device authentication.',
+                        ),
+                        onChanged: _saving
+                            ? null
+                            : (value) => setState(() => _isPrivate = value),
+                      ),
                     ],
                   ),
                 ),
@@ -130,6 +170,27 @@ class _AddScrapScreenState extends State<AddScrapScreen> {
                     ],
                   ),
                 ),
+                if (_savedImagePaths.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 12,
+                    children: _savedImagePaths
+                        .asMap()
+                        .entries
+                        .map(
+                          (entry) => _SavedPhotoTile(
+                            path: entry.value,
+                            onRemove: _saving
+                                ? null
+                                : () => setState(
+                                    () => _savedImagePaths.removeAt(entry.key),
+                                  ),
+                          ),
+                        )
+                        .toList(),
+                  ),
+                ],
                 const SizedBox(height: 24),
                 const _SectionHeading(
                   title: 'THE SOUNDTRACK',
@@ -168,7 +229,11 @@ class _AddScrapScreenState extends State<AddScrapScreen> {
                   onPressed: _saving ? null : () => _save(selectedCollection),
                   icon: const Icon(Icons.favorite_border_rounded),
                   label: Text(
-                    _saving ? 'Tucking it away…' : 'Save this memory',
+                    _saving
+                        ? 'Saving…'
+                        : widget.existing == null
+                        ? 'Save this memory'
+                        : 'Save changes',
                   ),
                 ),
                 const SizedBox(height: 20),
@@ -216,6 +281,7 @@ class _AddScrapScreenState extends State<AddScrapScreen> {
     if (_titleController.text.trim().isEmpty &&
         _noteController.text.trim().isEmpty &&
         _images.isEmpty &&
+        _savedImagePaths.isEmpty &&
         _songTitleController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -226,14 +292,30 @@ class _AddScrapScreenState extends State<AddScrapScreen> {
     }
     setState(() => _saving = true);
     try {
-      await widget.store.addScrap(
-        title: _titleController.text,
-        note: _noteController.text,
-        collectionId: collectionId,
-        images: _images,
-        songTitle: _songTitleController.text,
-        songUrl: _songUrlController.text,
-      );
+      final existing = widget.existing;
+      if (existing == null) {
+        await widget.store.addScrap(
+          title: _titleController.text,
+          note: _noteController.text,
+          collectionId: collectionId,
+          images: _images,
+          songTitle: _songTitleController.text,
+          songUrl: _songUrlController.text,
+          isPrivate: _isPrivate,
+        );
+      } else {
+        await widget.store.updateScrap(
+          original: existing,
+          title: _titleController.text,
+          note: _noteController.text,
+          collectionId: collectionId,
+          retainedImagePaths: _savedImagePaths,
+          newImages: _images,
+          songTitle: _songTitleController.text,
+          songUrl: _songUrlController.text,
+          isPrivate: _isPrivate,
+        );
+      }
       if (!mounted) return;
       _titleController.clear();
       _noteController.clear();
@@ -333,6 +415,41 @@ class _PhotoTile extends StatelessWidget {
               child: IconButton(
                 visualDensity: VisualDensity.compact,
                 tooltip: 'Remove photo',
+                onPressed: onRemove,
+                icon: const Icon(Icons.close, size: 18),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+class _SavedPhotoTile extends StatelessWidget {
+  const _SavedPhotoTile({required this.path, this.onRemove});
+  final String path;
+  final VoidCallback? onRemove;
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 132,
+    height: 132,
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(20),
+          child: Image.file(File(path), fit: BoxFit.cover),
+        ),
+        if (onRemove != null)
+          Positioned(
+            top: 5,
+            right: 5,
+            child: Material(
+              color: Colors.white,
+              shape: const CircleBorder(),
+              child: IconButton(
+                visualDensity: VisualDensity.compact,
+                tooltip: 'Remove photo from this memory',
                 onPressed: onRemove,
                 icon: const Icon(Icons.close, size: 18),
               ),

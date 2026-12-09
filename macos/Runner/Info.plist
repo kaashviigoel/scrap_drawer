@@ -28,5 +28,9 @@
 	<string>MainMenu</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Scrap Drawer needs access to your Photos library so you can review and declutter it.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Scrap Drawer needs permission to remove photos you choose to discard.</string>
 </dict>
 </plist>

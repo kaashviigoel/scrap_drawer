@@ -4,6 +4,7 @@ import '../features/add_scrap/add_scrap_screen.dart';
 import '../features/drawers/drawers_screen.dart';
 import '../features/gallery/gallery_review_screen.dart';
 import '../features/home/home_screen.dart';
+import '../features/landing/landing_screen.dart';
 import '../features/locker/locker_gate.dart';
 import '../state/scrap_store.dart';
 import '../widgets/scrap_mark.dart';
@@ -18,21 +19,51 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> {
-  var _selectedIndex = 0;
+  // Reviewing is the product's primary action; the archive is a companion.
+  var _selectedIndex = 3;
+  var _showLanding = true;
+  var _newMemoryIsPrivate = false;
+  String? _drawerId;
 
-  void _openAdd() => setState(() => _selectedIndex = 2);
+  void _openAdd() => setState(() {
+    _newMemoryIsPrivate = false;
+    _selectedIndex = 2;
+  });
+  void _openPrivateAdd() => setState(() {
+    _newMemoryIsPrivate = true;
+    _selectedIndex = 2;
+  });
+  void _openDrawer(String id) => setState(() {
+    _drawerId = id;
+    _selectedIndex = 1;
+  });
 
   @override
   Widget build(BuildContext context) {
+    if (_showLanding) {
+      return LandingScreen(
+        onEnter: () => setState(() {
+          _showLanding = false;
+          _selectedIndex = 3;
+        }),
+      );
+    }
     final pages = [
-      HomeScreen(store: widget.store, onAddScrap: _openAdd),
-      DrawersScreen(store: widget.store),
-      AddScrapScreen(
+      HomeScreen(
         store: widget.store,
-        onSaved: () => setState(() => _selectedIndex = 0),
+        onAddScrap: _openAdd,
+        onOpenDrawer: _openDrawer,
+      ),
+      DrawersScreen(store: widget.store, initialCollectionId: _drawerId),
+      AddScrapScreen(
+        key: ValueKey(_newMemoryIsPrivate),
+        store: widget.store,
+        initialPrivate: _newMemoryIsPrivate,
+        onSaved: () =>
+            setState(() => _selectedIndex = _newMemoryIsPrivate ? 4 : 0),
       ),
       GalleryReviewScreen(store: widget.store),
-      LockerGate(store: widget.store),
+      LockerGate(store: widget.store, onAddPrivate: _openPrivateAdd),
     ];
     return LayoutBuilder(
       builder: (context, constraints) {

@@ -5,14 +5,9 @@ import 'package:scrap_drawer/data/local_scrap_repository.dart';
 import 'package:scrap_drawer/state/scrap_store.dart';
 
 void main() {
-  testWidgets('navigation moves from home to drawers', (tester) async {
+  testWidgets('starts with the review-focused landing screen', (tester) async {
     final store = ScrapStore(LocalScrapRepository());
     await tester.pumpWidget(MaterialApp(home: AppShell(store: store)));
-    expect(find.text('Your archive'), findsOneWidget);
-
-    await tester.tap(find.text('Drawers'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Sort your little things'), findsOneWidget);
+    expect(find.text('Start clearing photos'), findsOneWidget);
   });
 }

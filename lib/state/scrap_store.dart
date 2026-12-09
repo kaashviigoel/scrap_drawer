@@ -19,6 +19,10 @@ class ScrapStore extends ChangeNotifier {
 
   List<ScrapCollection> get collections => List.unmodifiable(_collections);
   List<Scrap> get scraps => List.unmodifiable(_scraps);
+  List<Scrap> get privateScraps =>
+      List.unmodifiable(_scraps.where((scrap) => scrap.isPrivate));
+  List<Scrap> get publicScraps =>
+      List.unmodifiable(_scraps.where((scrap) => !scrap.isPrivate));
 
   Future<void> load() async {
     isLoading = true;
@@ -36,11 +40,16 @@ class ScrapStore extends ChangeNotifier {
     }
   }
 
-  List<Scrap> scrapsIn(String collectionId) => _scraps
-      .where((scrap) => scrap.collectionId == collectionId)
-      .toList()
-      .reversed
-      .toList();
+  List<Scrap> scrapsIn(String collectionId, {bool includePrivate = false}) =>
+      _scraps
+          .where(
+            (scrap) =>
+                scrap.collectionId == collectionId &&
+                (includePrivate || !scrap.isPrivate),
+          )
+          .toList()
+          .reversed
+          .toList();
 
   Scrap? randomScrap() =>
       _scraps.isEmpty ? null : _scraps[_random.nextInt(_scraps.length)];
@@ -67,17 +76,22 @@ class ScrapStore extends ChangeNotifier {
     List<XFile> images = const [],
     String? songTitle,
     String? songUrl,
+    bool isPrivate = false,
   }) async {
     final id = _id();
     final imagePaths = await _repository.copyImages(images, id);
+    final cleanedSongUrl = _cleanOptional(songUrl);
     final scrap = Scrap(
       id: id,
       title: title.trim().isEmpty ? 'Untitled scrap' : title.trim(),
       note: note.trim(),
       collectionId: collectionId,
       imagePaths: imagePaths,
-      songTitle: _cleanOptional(songTitle),
-      songUrl: _cleanOptional(songUrl),
+      songTitle:
+          _cleanOptional(songTitle) ??
+          (cleanedSongUrl == null ? null : 'Song link'),
+      songUrl: cleanedSongUrl,
+      isPrivate: isPrivate,
       createdAt: DateTime.now(),
     );
     _scraps = [..._scraps, scrap];
@@ -88,6 +102,41 @@ class ScrapStore extends ChangeNotifier {
   Future<void> deleteScrap(Scrap scrap) async {
     await _repository.deleteImages(scrap.imagePaths);
     _scraps = _scraps.where((item) => item.id != scrap.id).toList();
+    await _persist();
+    notifyListeners();
+  }
+
+  Future<void> updateScrap({
+    required Scrap original,
+    required String title,
+    required String note,
+    required String collectionId,
+    required List<String> retainedImagePaths,
+    List<XFile> newImages = const [],
+    String? songTitle,
+    String? songUrl,
+    required bool isPrivate,
+  }) async {
+    final removed = original.imagePaths.where(
+      (path) => !retainedImagePaths.contains(path),
+    );
+    await _repository.deleteImages(removed);
+    final copied = await _repository.copyImages(newImages, original.id);
+    final cleanedSongUrl = _cleanOptional(songUrl);
+    final updated = original.copyWith(
+      title: title.trim().isEmpty ? 'Untitled scrap' : title.trim(),
+      note: note.trim(),
+      collectionId: collectionId,
+      imagePaths: [...retainedImagePaths, ...copied],
+      songTitle:
+          _cleanOptional(songTitle) ??
+          (cleanedSongUrl == null ? null : 'Song link'),
+      songUrl: cleanedSongUrl,
+      isPrivate: isPrivate,
+    );
+    _scraps = _scraps
+        .map((item) => item.id == original.id ? updated : item)
+        .toList();
     await _persist();
     notifyListeners();
   }
