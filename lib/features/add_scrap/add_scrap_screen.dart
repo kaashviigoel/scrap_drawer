@@ -30,6 +30,7 @@ class _AddScrapScreenState extends State<AddScrapScreen> {
   final _songUrlController = TextEditingController();
   String? _collectionId;
   List<XFile> _images = [];
+  XFile? _songFile;
   List<String> _savedImagePaths = [];
   var _saving = false;
   late bool _isPrivate = widget.initialPrivate;
@@ -208,13 +209,28 @@ class _AddScrapScreenState extends State<AddScrapScreen> {
                           prefixIcon: Icon(Icons.music_note_outlined),
                         ),
                       ),
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        onPressed: _saving ? null : _pickSongFile,
+                        icon: const Icon(Icons.audio_file_outlined),
+                        label: Text(
+                          _songFile == null
+                              ? 'Attach an audio file to play in Scrap Drawer'
+                              : _songFile!.name,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      const Text(
+                        'Attach MP3, M4A, WAV, or AAC for in-app playback. Spotify links are saved as references.',
+                        style: TextStyle(fontSize: 12),
+                      ),
                       const SizedBox(height: 16),
                       TextField(
                         controller: _songUrlController,
                         keyboardType: TextInputType.url,
                         decoration: const InputDecoration(
                           labelText:
-                              'Spotify, Apple Music, or YouTube link (optional)',
+                              'Spotify link or direct audio file URL (optional)',
                           prefixIcon: Icon(Icons.link_outlined),
                         ),
                       ),
@@ -299,6 +315,7 @@ class _AddScrapScreenState extends State<AddScrapScreen> {
           note: _noteController.text,
           collectionId: collectionId,
           images: _images,
+          songFile: _songFile,
           songTitle: _songTitleController.text,
           songUrl: _songUrlController.text,
           isPrivate: _isPrivate,
@@ -311,6 +328,7 @@ class _AddScrapScreenState extends State<AddScrapScreen> {
           collectionId: collectionId,
           retainedImagePaths: _savedImagePaths,
           newImages: _images,
+          songFile: _songFile,
           songTitle: _songTitleController.text,
           songUrl: _songUrlController.text,
           isPrivate: _isPrivate,
@@ -323,6 +341,7 @@ class _AddScrapScreenState extends State<AddScrapScreen> {
       _songUrlController.clear();
       setState(() {
         _images = [];
+        _songFile = null;
         _saving = false;
       });
       widget.onSaved();
@@ -334,6 +353,27 @@ class _AddScrapScreenState extends State<AddScrapScreen> {
           content: Text('That memory could not be saved. Try again.'),
         ),
       );
+    }
+  }
+
+  Future<void> _pickSongFile() async {
+    const audio = XTypeGroup(
+      label: 'Audio',
+      extensions: ['mp3', 'm4a', 'wav', 'aac'],
+      uniformTypeIdentifiers: ['public.audio'],
+    );
+    try {
+      final picked = await openFile(
+        acceptedTypeGroups: const [audio],
+        confirmButtonText: 'Attach soundtrack',
+      );
+      if (mounted && picked != null) setState(() => _songFile = picked);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not open the audio picker.')),
+        );
+      }
     }
   }
 }

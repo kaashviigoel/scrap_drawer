@@ -308,37 +308,47 @@ class _MemoryDialog extends StatelessWidget {
                 ),
               ],
             ),
-            if (scrap.imagePaths.isNotEmpty) ...[
-              const SizedBox(height: 18),
-              SizedBox(
-                height: 300,
-                child: PageView(
-                  children: scrap.imagePaths
-                      .map(
-                        (path) => Image.file(File(path), fit: BoxFit.contain),
-                      )
-                      .toList(),
-                ),
-              ),
-            ],
-            if (scrap.note.isNotEmpty) ...[
-              const SizedBox(height: 16),
-              Expanded(
-                child: SingleChildScrollView(
-                  child: Text(
-                    scrap.note,
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                ),
-              ),
-            ],
-            if (scrap.songUrl != null)
-              SoundtrackPlayer(
-                title: scrap.songTitle ?? 'Song link',
-                url: scrap.songUrl!,
-              ),
             const SizedBox(height: 12),
-            Row(
+            // Only the details scroll. The controls stay visible even when a
+            // song cannot be played or a memory has a long note.
+            Expanded(
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (scrap.imagePaths.isNotEmpty)
+                      SizedBox(
+                        height: 300,
+                        child: PageView(
+                          children: scrap.imagePaths
+                              .map(
+                                (path) =>
+                                    Image.file(File(path), fit: BoxFit.contain),
+                              )
+                              .toList(),
+                        ),
+                      ),
+                    if (scrap.note.isNotEmpty) ...[
+                      const SizedBox(height: 16),
+                      Text(
+                        scrap.note,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ],
+                    if (scrap.songUrl != null) ...[
+                      const SizedBox(height: 16),
+                      SoundtrackPlayer(
+                        title: scrap.songTitle ?? 'Song link',
+                        url: scrap.songUrl!,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 4,
               children: [
                 TextButton.icon(
                   onPressed: onEdit,

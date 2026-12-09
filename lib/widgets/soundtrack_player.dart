@@ -12,14 +12,9 @@ class SoundtrackPlayer extends StatefulWidget {
 class _SoundtrackPlayerState extends State<SoundtrackPlayer> {
   final _player = AudioPlayer();
   var _loading = false;
-  String? _error;
-  bool get _isDirectAudio {
-    final url = Uri.tryParse(widget.url);
-    return url != null &&
-        (url.path.toLowerCase().endsWith('.mp3') ||
-            url.path.toLowerCase().endsWith('.m4a') ||
-            url.path.toLowerCase().endsWith('.wav') ||
-            url.path.toLowerCase().endsWith('.aac'));
+  bool get _isRemoteUrl {
+    final uri = Uri.tryParse(widget.url);
+    return uri != null && (uri.scheme == 'http' || uri.scheme == 'https');
   }
 
   @override
@@ -29,13 +24,6 @@ class _SoundtrackPlayerState extends State<SoundtrackPlayer> {
   }
 
   Future<void> _toggle() async {
-    if (!_isDirectAudio) {
-      setState(
-        () => _error =
-            'Use a direct .mp3, .m4a, .wav, or .aac audio link for in-app playback. Spotify and Apple Music share links cannot be streamed here.',
-      );
-      return;
-    }
     if (_player.playing) {
       await _player.pause();
       if (mounted) setState(() {});
@@ -44,17 +32,20 @@ class _SoundtrackPlayerState extends State<SoundtrackPlayer> {
     try {
       setState(() {
         _loading = true;
-        _error = null;
       });
-      await _player.setUrl(widget.url);
+      if (!_isRemoteUrl) {
+        await _player.setFilePath(widget.url);
+      } else {
+        await _player.setUrl(widget.url);
+      }
       await _player.play();
       if (mounted) setState(() => _loading = false);
     } catch (_) {
       if (mounted) {
-        setState(() {
-          _loading = false;
-          _error = 'This audio link could not be played in the app.';
-        });
+        setState(() => _loading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('This audio file could not be played.')),
+        );
       }
     }
   }
@@ -99,14 +90,6 @@ class _SoundtrackPlayerState extends State<SoundtrackPlayer> {
             ),
           ],
         ),
-        if (_error != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(
-              _error!,
-              style: const TextStyle(fontSize: 12, color: Color(0xff884633)),
-            ),
-          ),
       ],
     ),
   );

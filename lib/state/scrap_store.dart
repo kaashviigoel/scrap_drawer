@@ -74,13 +74,15 @@ class ScrapStore extends ChangeNotifier {
     required String note,
     required String collectionId,
     List<XFile> images = const [],
+    XFile? songFile,
     String? songTitle,
     String? songUrl,
     bool isPrivate = false,
   }) async {
     final id = _id();
     final imagePaths = await _repository.copyImages(images, id);
-    final cleanedSongUrl = _cleanOptional(songUrl);
+    final copiedSong = await _repository.copyAudio(songFile, id);
+    final cleanedSongUrl = copiedSong ?? _cleanOptional(songUrl);
     final scrap = Scrap(
       id: id,
       title: title.trim().isEmpty ? 'Untitled scrap' : title.trim(),
@@ -113,6 +115,7 @@ class ScrapStore extends ChangeNotifier {
     required String collectionId,
     required List<String> retainedImagePaths,
     List<XFile> newImages = const [],
+    XFile? songFile,
     String? songTitle,
     String? songUrl,
     required bool isPrivate,
@@ -122,7 +125,8 @@ class ScrapStore extends ChangeNotifier {
     );
     await _repository.deleteImages(removed);
     final copied = await _repository.copyImages(newImages, original.id);
-    final cleanedSongUrl = _cleanOptional(songUrl);
+    final copiedSong = await _repository.copyAudio(songFile, original.id);
+    final cleanedSongUrl = copiedSong ?? _cleanOptional(songUrl);
     final updated = original.copyWith(
       title: title.trim().isEmpty ? 'Untitled scrap' : title.trim(),
       note: note.trim(),

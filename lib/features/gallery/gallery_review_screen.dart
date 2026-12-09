@@ -17,36 +17,87 @@ class GalleryReviewScreen extends StatefulWidget {
   State<GalleryReviewScreen> createState() => _GalleryReviewScreenState();
 }
 
-class _GalleryReviewScreenState extends State<GalleryReviewScreen> {
+class _GalleryReviewScreenState extends State<GalleryReviewScreen>
+    with WidgetsBindingObserver {
   final _random = Random();
   PermissionState? _permission;
   List<AssetPathEntity> _albums = const [];
   List<AssetEntity> _queue = const [];
+  List<AssetEntity> _discarded = const [];
   AssetPathEntity? _album;
   bool _loading = true;
-  bool _deleting = false;
+  bool _reviewingTray = false;
+  bool _committingDeletes = false;
+  bool _requestInFlight = false;
+  String? _libraryError;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     unawaited(_requestAccess());
   }
 
-  Future<void> _requestAccess() async {
-    setState(() => _loading = true);
-    final permission = await PhotoManager.requestPermissionExtend();
-    if (!mounted) return;
-    if (!permission.hasAccess) {
-      setState(() {
-        _permission = permission;
-        _loading = false;
-      });
-      return;
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _permission?.hasAccess != true) {
+      unawaited(_requestAccess());
     }
+  }
+
+  Future<void> _requestAccess() async {
+    if (_requestInFlight) return;
+    _requestInFlight = true;
+    setState(() {
+      _loading = true;
+      _libraryError = null;
+    });
+    try {
+      const option = PermissionRequestOption();
+      final current = await PhotoManager.getPermissionState(
+        requestOption: option,
+      ).timeout(const Duration(seconds: 5));
+      if (current.hasAccess) {
+        await _loadAlbums(current);
+        return;
+      }
+      // A permission dialogue should never be able to leave the app on an
+      // infinite spinner (which was happening on macOS).
+      final permission = await PhotoManager.requestPermissionExtend().timeout(
+        const Duration(seconds: 12),
+      );
+      if (!mounted) return;
+      if (!permission.hasAccess) {
+        setState(() {
+          _permission = permission;
+          _loading = false;
+        });
+        return;
+      }
+      await _loadAlbums(permission);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _libraryError =
+            'Scrap Drawer could not reach your photo library. Allow Photos access in System Settings, then try again.';
+      });
+    } finally {
+      _requestInFlight = false;
+    }
+  }
+
+  Future<void> _loadAlbums(PermissionState permission) async {
     final albums = await PhotoManager.getAssetPathList(
       type: RequestType.common,
       hasAll: true,
-    );
+    ).timeout(const Duration(seconds: 12));
     if (!mounted) return;
     setState(() {
       _permission = permission;
@@ -61,27 +112,76 @@ class _GalleryReviewScreenState extends State<GalleryReviewScreen> {
       _queue = const [];
       _loading = true;
     });
-    final assets = await album.getAssetListPaged(page: 0, size: 500);
-    assets.shuffle(_random);
-    if (!mounted) return;
-    setState(() {
-      _queue = assets;
-      _loading = false;
-    });
+    try {
+      final assets = await album
+          .getAssetListPaged(page: 0, size: 500)
+          .timeout(const Duration(seconds: 12));
+      assets.shuffle(_random);
+      if (!mounted) return;
+      setState(() {
+        _queue = assets;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _album = null;
+        _libraryError = 'That album could not be loaded. Please try again.';
+      });
+    }
   }
 
   Future<void> _decide(bool keep) async {
     final asset = _queue.isEmpty ? null : _queue.first;
-    if (asset == null || _deleting) return;
+    if (asset == null) return;
     setState(() {
       _queue = _queue.skip(1).toList(growable: false);
-      _deleting = !keep;
+      if (!keep) _discarded = [..._discarded, asset];
     });
-    if (keep) return;
+  }
+
+  void _restoreFromTray(AssetEntity asset) {
+    setState(
+      () =>
+          _discarded = _discarded.where((item) => item.id != asset.id).toList(),
+    );
+  }
+
+  Future<void> _commitDeletes() async {
+    if (_discarded.isEmpty || _committingDeletes) return;
+    setState(() => _committingDeletes = true);
     try {
-      await PhotoManager.editor.deleteWithIds([asset.id]);
+      final ids = _discarded.map((asset) => asset.id).toList();
+      final deletedIds = await PhotoManager.editor.deleteWithIds(ids);
+      if (!mounted) return;
+      setState(() {
+        _discarded = _discarded
+            .where((asset) => !deletedIds.contains(asset.id))
+            .toList();
+        _reviewingTray = _discarded.isNotEmpty;
+      });
+      if (_discarded.isNotEmpty && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Some photos could not be deleted. They are still in your tray.',
+            ),
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Nothing was deleted. Check Photos permission and try again.',
+            ),
+          ),
+        );
+      }
     } finally {
-      if (mounted) setState(() => _deleting = false);
+      if (mounted) setState(() => _committingDeletes = false);
     }
   }
 
@@ -89,16 +189,23 @@ class _GalleryReviewScreenState extends State<GalleryReviewScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
-      backgroundColor: const Color(0xfffaf7f3),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(24, 22, 24, 24),
-              child: _loading
-                  ? const Center(child: CircularProgressIndicator())
-                  : _content(theme),
+      backgroundColor: const Color(0xfffff7f3),
+      body: DecoratedBox(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xffffe6ea), Color(0xfffffbf8), Color(0xfff6e8df)],
+          ),
+        ),
+        child: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 22, 24, 24),
+                child: _loading ? const _LibraryLoading() : _content(theme),
+              ),
             ),
           ),
         ),
@@ -107,11 +214,33 @@ class _GalleryReviewScreenState extends State<GalleryReviewScreen> {
   }
 
   Widget _content(ThemeData theme) {
+    if (_libraryError != null) {
+      return _LibraryProblem(
+        message: _libraryError!,
+        onTryAgain: _requestAccess,
+        onOpenSettings: PhotoManager.openSetting,
+      );
+    }
     if (_permission?.hasAccess != true) {
-      return _PermissionState(onTryAgain: _requestAccess);
+      return _PermissionState(
+        denied:
+            _permission == PermissionState.denied ||
+            _permission == PermissionState.restricted,
+        onTryAgain: _requestAccess,
+        onOpenSettings: PhotoManager.openSetting,
+      );
     }
     if (_album == null) {
       return _AlbumPicker(albums: _albums, onPick: _chooseAlbum);
+    }
+    if (_reviewingTray) {
+      return _CleanupTray(
+        assets: _discarded,
+        deleting: _committingDeletes,
+        onRestore: _restoreFromTray,
+        onBack: () => setState(() => _reviewingTray = false),
+        onDelete: _commitDeletes,
+      );
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -163,14 +292,30 @@ class _GalleryReviewScreenState extends State<GalleryReviewScreen> {
                   onDecision: _decide,
                 ),
         ),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          onPressed: () => setState(() => _reviewingTray = true),
+          icon: const Icon(Icons.delete_outline_rounded),
+          label: Text(
+            _discarded.isEmpty
+                ? 'Exit for now'
+                : 'Review ${_discarded.length} queued for deletion',
+          ),
+        ),
       ],
     );
   }
 }
 
 class _PermissionState extends StatelessWidget {
-  const _PermissionState({required this.onTryAgain});
+  const _PermissionState({
+    required this.denied,
+    required this.onTryAgain,
+    required this.onOpenSettings,
+  });
+  final bool denied;
   final VoidCallback onTryAgain;
+  final Future<void> Function() onOpenSettings;
   @override
   Widget build(BuildContext context) => Center(
     child: Column(
@@ -179,13 +324,13 @@ class _PermissionState extends StatelessWidget {
         Container(
           padding: const EdgeInsets.all(20),
           decoration: const BoxDecoration(
-            color: Color(0xffefe5dc),
+            color: Color(0xffffdfdf),
             shape: BoxShape.circle,
           ),
           child: const Icon(
             Icons.photo_library_outlined,
             size: 42,
-            color: Color(0xff8d4b48),
+            color: Color(0xff85514d),
           ),
         ),
         const SizedBox(height: 20),
@@ -202,9 +347,208 @@ class _PermissionState extends StatelessWidget {
         FilledButton.icon(
           onPressed: onTryAgain,
           icon: const Icon(Icons.photo_library_rounded),
-          label: const Text('Allow photo access'),
+          label: const Text('Try photo access again'),
+        ),
+        if (denied)
+          TextButton(
+            onPressed: onOpenSettings,
+            child: const Text('Still blocked? Open device settings'),
+          ),
+      ],
+    ),
+  );
+}
+
+class _CleanupTray extends StatelessWidget {
+  const _CleanupTray({
+    required this.assets,
+    required this.deleting,
+    required this.onRestore,
+    required this.onBack,
+    required this.onDelete,
+  });
+  final List<AssetEntity> assets;
+  final bool deleting;
+  final ValueChanged<AssetEntity> onRestore;
+  final VoidCallback onBack;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Row(
+        children: [
+          IconButton(
+            onPressed: onBack,
+            icon: const Icon(Icons.arrow_back_rounded),
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Text(
+              'One last look',
+              style: Theme.of(context).textTheme.headlineSmall,
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 4),
+      const Text(
+        'Tap × on anything you changed your mind about. Nothing has been deleted yet.',
+      ),
+      const SizedBox(height: 16),
+      Expanded(
+        child: assets.isEmpty
+            ? const Center(child: Text('Your cleanup tray is empty.'))
+            : GridView.builder(
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 3,
+                  crossAxisSpacing: 10,
+                  mainAxisSpacing: 10,
+                ),
+                itemCount: assets.length,
+                itemBuilder: (context, index) => _TrayTile(
+                  asset: assets[index],
+                  onRestore: () => onRestore(assets[index]),
+                ),
+              ),
+      ),
+      if (assets.isNotEmpty) ...[
+        const SizedBox(height: 14),
+        FilledButton.icon(
+          style: FilledButton.styleFrom(
+            minimumSize: const Size.fromHeight(54),
+            backgroundColor: const Color(0xff7d3e42),
+          ),
+          onPressed: deleting ? null : onDelete,
+          icon: deleting
+              ? const SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                )
+              : const Icon(Icons.delete_forever_outlined),
+          label: Text(
+            deleting ? 'Deleting…' : 'Delete ${assets.length} permanently',
+          ),
         ),
       ],
+    ],
+  );
+}
+
+class _TrayTile extends StatelessWidget {
+  const _TrayTile({required this.asset, required this.onRestore});
+  final AssetEntity asset;
+  final VoidCallback onRestore;
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(14),
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        FutureBuilder<Uint8List?>(
+          future: asset.thumbnailDataWithSize(const ThumbnailSize(360, 360)),
+          builder: (context, snapshot) => snapshot.data == null
+              ? const ColoredBox(color: Color(0xffe8ddd7))
+              : Image.memory(snapshot.data!, fit: BoxFit.cover),
+        ),
+        Positioned(
+          top: 5,
+          right: 5,
+          child: Material(
+            color: const Color(0xdfffffff),
+            shape: const CircleBorder(),
+            child: IconButton(
+              tooltip: 'Keep this photo',
+              onPressed: onRestore,
+              icon: const Icon(Icons.close_rounded, size: 18),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _LibraryLoading extends StatelessWidget {
+  const _LibraryLoading();
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 72,
+          height: 72,
+          decoration: const BoxDecoration(
+            color: Color(0xffffffff),
+            shape: BoxShape.circle,
+            boxShadow: [BoxShadow(color: Color(0x220d0620), blurRadius: 20)],
+          ),
+          child: const Center(child: CircularProgressIndicator()),
+        ),
+        const SizedBox(height: 18),
+        Text(
+          'Opening your photo library…',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+      ],
+    ),
+  );
+}
+
+class _LibraryProblem extends StatelessWidget {
+  const _LibraryProblem({
+    required this.message,
+    required this.onTryAgain,
+    required this.onOpenSettings,
+  });
+  final String message;
+  final VoidCallback onTryAgain;
+  final Future<void> Function() onOpenSettings;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Container(
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: const Color(0xfffffbff),
+        borderRadius: BorderRadius.circular(28),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x1b2c1513),
+            blurRadius: 24,
+            offset: Offset(0, 12),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(
+            Icons.photo_library_outlined,
+            size: 44,
+            color: Color(0xff85514d),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'Photos needs permission',
+            style: Theme.of(context).textTheme.headlineSmall,
+          ),
+          const SizedBox(height: 10),
+          Text(message, textAlign: TextAlign.center),
+          const SizedBox(height: 20),
+          FilledButton(onPressed: onTryAgain, child: const Text('Try again')),
+          TextButton(
+            onPressed: onOpenSettings,
+            child: const Text('Open device settings'),
+          ),
+        ],
+      ),
     ),
   );
 }
@@ -223,12 +567,14 @@ class _AlbumPicker extends StatelessWidget {
       ),
       const SizedBox(height: 8),
       Text(
-        'What are we clearing today?',
-        style: Theme.of(context).textTheme.headlineMedium,
+        'Pick a little mess.',
+        style: Theme.of(
+          context,
+        ).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800),
       ),
       const SizedBox(height: 8),
       const Text(
-        'Choose a corner of your library. We’ll shuffle it, one card at a time.',
+        'We’ll shuffle it for you — one photo at a time, no endless scrolling.',
       ),
       const SizedBox(height: 24),
       Expanded(
@@ -256,41 +602,92 @@ class _AlbumTile extends StatelessWidget {
   const _AlbumTile({required this.album, required this.onTap});
   final AssetPathEntity album;
   final VoidCallback onTap;
+  Future<(int, AssetEntity?)> _preview() async {
+    final count = await album.assetCountAsync;
+    if (count == 0) return (count, null);
+    final assets = await album.getAssetListPaged(page: 0, size: 1);
+    return (count, assets.isEmpty ? null : assets.first);
+  }
+
   @override
-  Widget build(BuildContext context) => FutureBuilder<int>(
-    future: album.assetCountAsync,
+  Widget build(BuildContext context) => FutureBuilder<(int, AssetEntity?)>(
+    future: _preview(),
     builder: (context, snapshot) => InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(22),
       child: Ink(
         decoration: BoxDecoration(
-          color: const Color(0xffeee6df),
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: const Color(0xffded2ca)),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Icon(
-                Icons.auto_awesome_mosaic_rounded,
-                color: Color(0xffa4554c),
-              ),
-              const Spacer(),
-              Text(
-                album.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: 3),
-              Text(
-                '${snapshot.data ?? 0} items',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ],
+          gradient: const LinearGradient(
+            colors: [Color(0xfffffdfb), Color(0xffffe9e9)],
           ),
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: const Color(0xffe8cfc8)),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x162c1513),
+              blurRadius: 14,
+              offset: Offset(0, 8),
+            ),
+          ],
+        ),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (snapshot.data?.$2 != null)
+              FutureBuilder<Uint8List?>(
+                future: snapshot.data!.$2!.thumbnailDataWithSize(
+                  const ThumbnailSize(640, 420),
+                ),
+                builder: (context, image) => image.data == null
+                    ? const SizedBox()
+                    : ClipRRect(
+                        borderRadius: BorderRadius.circular(21),
+                        child: Image.memory(image.data!, fit: BoxFit.cover),
+                      ),
+              ),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(21),
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: snapshot.data?.$2 == null
+                      ? const [Color(0x00ffffff), Color(0x00ffffff)]
+                      : const [Color(0x00000000), Color(0xcc2d1715)],
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.auto_awesome_mosaic_rounded,
+                    color: snapshot.data?.$2 == null
+                        ? const Color(0xff9d625d)
+                        : Colors.white,
+                  ),
+                  const Spacer(),
+                  Text(
+                    album.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      color: snapshot.data?.$2 == null ? null : Colors.white,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${snapshot.data?.$1 ?? 0} items',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: snapshot.data?.$2 == null ? null : Colors.white70,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     ),
@@ -382,9 +779,10 @@ class _GlideCardState extends State<_GlideCard> {
                 child: OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size.fromHeight(54),
-                    foregroundColor: const Color(0xff9a3e42),
+                    backgroundColor: const Color(0xfffffbff),
+                    foregroundColor: const Color(0xffa3485c),
                     side: const BorderSide(
-                      color: Color(0xffc98f8c),
+                      color: Color(0xffe4b8c2),
                       width: 1.4,
                     ),
                   ),
@@ -398,6 +796,8 @@ class _GlideCardState extends State<_GlideCard> {
                 child: FilledButton.icon(
                   style: FilledButton.styleFrom(
                     minimumSize: const Size.fromHeight(54),
+                    backgroundColor: const Color(0xff8a514d),
+                    foregroundColor: Colors.white,
                   ),
                   onPressed: _leaving ? null : () => _send(true, width),
                   icon: const Icon(Icons.favorite_rounded),
@@ -422,12 +822,13 @@ class _AssetCanvas extends StatelessWidget {
     width: double.infinity,
     clipBehavior: Clip.antiAlias,
     decoration: BoxDecoration(
-      color: const Color(0xffd9d1ca),
+      color: const Color(0xff251c38),
       borderRadius: BorderRadius.circular(28),
+      border: Border.all(color: const Color(0xffffffff), width: 3),
       boxShadow: const [
         BoxShadow(
-          color: Color(0x26000000),
-          blurRadius: 22,
+          color: Color(0x332c1513),
+          blurRadius: 28,
           offset: Offset(0, 12),
         ),
       ],
@@ -449,7 +850,7 @@ class _AssetCanvas extends StatelessWidget {
           bottom: 14,
           child: DecoratedBox(
             decoration: BoxDecoration(
-              color: const Color(0xca292321),
+              color: const Color(0xd1221830),
               borderRadius: BorderRadius.circular(14),
             ),
             child: Padding(
@@ -475,7 +876,7 @@ class _VideoPill extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
     decoration: BoxDecoration(
-      color: const Color(0xca292321),
+      color: const Color(0xd1221830),
       borderRadius: BorderRadius.circular(99),
     ),
     child: const Row(
@@ -503,7 +904,7 @@ class _DecisionLabel extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
     decoration: BoxDecoration(
-      color: keep ? const Color(0xffa65349) : const Color(0xff873c44),
+      color: keep ? const Color(0xff8a514d) : const Color(0xffc34e68),
       borderRadius: BorderRadius.circular(99),
     ),
     child: Text(
@@ -520,7 +921,8 @@ class _CountPill extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
     decoration: BoxDecoration(
-      color: const Color(0xffeee6df),
+      color: const Color(0xffffffff),
+      border: Border.all(color: const Color(0xffe8cfc8)),
       borderRadius: BorderRadius.circular(99),
     ),
     child: Text(

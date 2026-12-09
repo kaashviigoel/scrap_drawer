@@ -72,6 +72,20 @@ class LocalScrapRepository {
     return paths;
   }
 
+  /// Copies an attached soundtrack into app-owned storage so it remains
+  /// playable after the file picker permission expires.
+  Future<String?> copyAudio(XFile? source, String id) async {
+    if (source == null) return null;
+    final root = await getApplicationDocumentsDirectory();
+    final mediaDirectory = Directory('${root.path}/scrap_drawer_media');
+    await mediaDirectory.create(recursive: true);
+    final extension =
+        RegExp(r'\.[a-zA-Z0-9]+$').firstMatch(source.name)?.group(0) ?? '.m4a';
+    final destination = File('${mediaDirectory.path}/${id}_sound$extension');
+    await destination.writeAsBytes(await source.readAsBytes(), flush: true);
+    return destination.path;
+  }
+
   Future<void> deleteImages(Iterable<String> paths) async {
     for (final path in paths) {
       final image = File(path);
