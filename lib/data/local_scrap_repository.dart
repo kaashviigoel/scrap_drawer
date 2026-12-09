@@ -43,35 +43,50 @@ class LocalScrapRepository {
     );
   }
 
-  Future<void> save({required List<ScrapCollection> collections, required List<Scrap> scraps}) =>
-      _preferences.setString(
-        _libraryKey,
-        jsonEncode({
-          'collections': collections.map((item) => item.toJson()).toList(),
-          'scraps': scraps.map((item) => item.toJson()).toList(),
-        }),
-      );
+  Future<void> save({
+    required List<ScrapCollection> collections,
+    required List<Scrap> scraps,
+  }) => _preferences.setString(
+    _libraryKey,
+    jsonEncode({
+      'collections': collections.map((item) => item.toJson()).toList(),
+      'scraps': scraps.map((item) => item.toJson()).toList(),
+    }),
+  );
 
-  Future<String> copyImage(XFile source, String id) async {
+  Future<List<String>> copyImages(List<XFile> sources, String id) async {
+    if (sources.isEmpty) return const [];
     final root = await getApplicationDocumentsDirectory();
     final mediaDirectory = Directory('${root.path}/scrap_drawer_media');
     await mediaDirectory.create(recursive: true);
-    final extension = RegExp(r'\.[a-zA-Z0-9]+$').firstMatch(source.name)?.group(0) ?? '.jpg';
-    final destination = File('${mediaDirectory.path}/$id$extension');
-    await destination.writeAsBytes(await source.readAsBytes(), flush: true);
-    return destination.path;
+    final paths = <String>[];
+    for (var index = 0; index < sources.length; index++) {
+      final source = sources[index];
+      final extension =
+          RegExp(r'\.[a-zA-Z0-9]+$').firstMatch(source.name)?.group(0) ??
+          '.jpg';
+      final destination = File('${mediaDirectory.path}/${id}_$index$extension');
+      await destination.writeAsBytes(await source.readAsBytes(), flush: true);
+      paths.add(destination.path);
+    }
+    return paths;
   }
 
-  Future<void> deleteImage(String? path) async {
-    if (path == null) return;
-    final image = File(path);
-    if (await image.exists()) await image.delete();
+  Future<void> deleteImages(Iterable<String> paths) async {
+    for (final path in paths) {
+      final image = File(path);
+      if (await image.exists()) {
+        await image.delete();
+      }
+    }
   }
 
   Future<void> clearAll() async {
     await _preferences.remove(_libraryKey);
     final root = await getApplicationDocumentsDirectory();
     final mediaDirectory = Directory('${root.path}/scrap_drawer_media');
-    if (await mediaDirectory.exists()) await mediaDirectory.delete(recursive: true);
+    if (await mediaDirectory.exists()) {
+      await mediaDirectory.delete(recursive: true);
+    }
   }
 }

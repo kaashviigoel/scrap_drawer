@@ -6,8 +6,6 @@ class ScrapCollection {
 
   Map<String, Object?> toJson() => {'id': id, 'name': name};
 
-  factory ScrapCollection.fromJson(Map<String, dynamic> json) => ScrapCollection(
-        id: json['id'] as String,
-        name: json['name'] as String,
-      );
+  factory ScrapCollection.fromJson(Map<String, dynamic> json) =>
+      ScrapCollection(id: json['id'] as String, name: json['name'] as String);
 }

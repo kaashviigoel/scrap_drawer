@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 
@@ -5,7 +7,6 @@ import '../../state/scrap_store.dart';
 
 class AddScrapScreen extends StatefulWidget {
   const AddScrapScreen({super.key, required this.store, required this.onSaved});
-
   final ScrapStore store;
   final VoidCallback onSaved;
 
@@ -16,89 +17,370 @@ class AddScrapScreen extends StatefulWidget {
 class _AddScrapScreenState extends State<AddScrapScreen> {
   final _titleController = TextEditingController();
   final _noteController = TextEditingController();
+  final _songTitleController = TextEditingController();
+  final _songUrlController = TextEditingController();
   String? _collectionId;
-  XFile? _image;
+  List<XFile> _images = [];
   var _saving = false;
 
   @override
   void dispose() {
     _titleController.dispose();
     _noteController.dispose();
+    _songTitleController.dispose();
+    _songUrlController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final collections = widget.store.collections;
-    final selectedCollection = _collectionId != null && collections.any((collection) => collection.id == _collectionId)
+    final selectedCollection =
+        _collectionId != null &&
+            collections.any((item) => item.id == _collectionId)
         ? _collectionId!
         : collections.first.id;
-    return Padding(
-      padding: const EdgeInsets.all(32),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 620),
-          child: ListView(children: [
-            Text('ADD A SCRAP', style: Theme.of(context).textTheme.labelLarge),
-            const SizedBox(height: 8),
-            Text('Keep a small thing', style: Theme.of(context).textTheme.displaySmall),
-            const SizedBox(height: 12),
-            Text('A photo is optional. A thought is enough.', style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 32),
-            TextField(controller: _titleController, decoration: const InputDecoration(labelText: 'A tiny title', border: OutlineInputBorder())),
-            const SizedBox(height: 16),
-            TextField(controller: _noteController, maxLines: 5, decoration: const InputDecoration(labelText: 'What do you want to remember?', border: OutlineInputBorder())),
-            const SizedBox(height: 16),
-            DropdownButtonFormField<String>(
-              initialValue: selectedCollection,
-              decoration: const InputDecoration(labelText: 'Drawer', border: OutlineInputBorder()),
-              items: collections.map((collection) => DropdownMenuItem(value: collection.id, child: Text(collection.name))).toList(),
-              onChanged: _saving ? null : (value) => setState(() => _collectionId = value),
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: [Color(0xfffff9f5), Color(0xffffeef4), Color(0xfff8f3ff)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: ListView(
+              children: [
+                Text(
+                  'MAKE A MEMORY',
+                  style: Theme.of(context).textTheme.labelLarge,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Tuck away a little world',
+                  style: Theme.of(context).textTheme.displaySmall,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'A scrap can be a whole mini album now — add as many photos as you want.',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 28),
+                _PaperPanel(
+                  child: Column(
+                    children: [
+                      TextField(
+                        controller: _titleController,
+                        textCapitalization: TextCapitalization.sentences,
+                        decoration: const InputDecoration(
+                          labelText: 'Give this memory a name',
+                          prefixIcon: Icon(Icons.edit_note_outlined),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      TextField(
+                        controller: _noteController,
+                        maxLines: 5,
+                        textCapitalization: TextCapitalization.sentences,
+                        decoration: const InputDecoration(
+                          labelText: 'What happened?',
+                          alignLabelWithHint: true,
+                          prefixIcon: Padding(
+                            padding: EdgeInsets.only(bottom: 74),
+                            child: Icon(Icons.auto_stories_outlined),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      DropdownButtonFormField<String>(
+                        initialValue: selectedCollection,
+                        decoration: const InputDecoration(
+                          labelText: 'Which drawer?',
+                          prefixIcon: Icon(Icons.folder_copy_outlined),
+                        ),
+                        items: collections
+                            .map(
+                              (item) => DropdownMenuItem(
+                                value: item.id,
+                                child: Text(item.name),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: _saving
+                            ? null
+                            : (value) => setState(() => _collectionId = value),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 20),
+                _SectionHeading(
+                  title: 'PHOTO ALBUM',
+                  subtitle: _images.isEmpty
+                      ? 'Photos are optional, but you can select multiple at once.'
+                      : '${_images.length} ${_images.length == 1 ? 'photo' : 'photos'} ready to tuck in',
+                ),
+                const SizedBox(height: 12),
+                _PhotoGrid(
+                  images: _images,
+                  disabled: _saving,
+                  onAdd: _pickImages,
+                  onRemove: (index) => setState(
+                    () => _images = [
+                      ..._images.take(index),
+                      ..._images.skip(index + 1),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 24),
+                const _SectionHeading(
+                  title: 'THE SOUNDTRACK',
+                  subtitle:
+                      'Add the song that makes this memory feel like itself.',
+                ),
+                const SizedBox(height: 12),
+                _PaperPanel(
+                  child: Column(
+                    children: [
+                      TextField(
+                        controller: _songTitleController,
+                        decoration: const InputDecoration(
+                          labelText: 'Song title + artist (optional)',
+                          prefixIcon: Icon(Icons.music_note_outlined),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      TextField(
+                        controller: _songUrlController,
+                        keyboardType: TextInputType.url,
+                        decoration: const InputDecoration(
+                          labelText:
+                              'Spotify, Apple Music, or YouTube link (optional)',
+                          prefixIcon: Icon(Icons.link_outlined),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 28),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(54),
+                  ),
+                  onPressed: _saving ? null : () => _save(selectedCollection),
+                  icon: const Icon(Icons.favorite_border_rounded),
+                  label: Text(
+                    _saving ? 'Tucking it away…' : 'Save this memory',
+                  ),
+                ),
+                const SizedBox(height: 20),
+              ],
             ),
-            const SizedBox(height: 16),
-            OutlinedButton.icon(
-              onPressed: _saving ? null : _pickImage,
-              icon: const Icon(Icons.add_photo_alternate_outlined),
-              label: Text(_image == null ? 'Choose a photo' : 'Photo chosen: ${_image!.name}'),
-            ),
-            const SizedBox(height: 24),
-            FilledButton.icon(
-              onPressed: _saving ? null : () => _save(selectedCollection),
-              icon: const Icon(Icons.bookmark_add_outlined),
-              label: Text(_saving ? 'Saving…' : 'Tuck this away'),
-            ),
-          ]),
+          ),
         ),
       ),
     );
   }
 
-  Future<void> _pickImage() async {
-    final image = await openFile(
-      acceptedTypeGroups: const [XTypeGroup(label: 'Images', extensions: ['jpg', 'jpeg', 'png', 'webp', 'heic'])],
-    );
-    if (image != null && mounted) setState(() => _image = image);
+  Future<void> _pickImages() async {
+    try {
+      const type = XTypeGroup(
+        label: 'Photos',
+        extensions: ['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif'],
+        uniformTypeIdentifiers: [
+          'public.image',
+          'public.jpeg',
+          'public.png',
+          'public.heic',
+        ],
+      );
+      final picked = await openFiles(
+        acceptedTypeGroups: const [type],
+        confirmButtonText: 'Add to memory',
+      );
+      if (!mounted || picked.isEmpty) return;
+      final paths = _images.map((image) => image.path).toSet();
+      setState(
+        () => _images = [
+          ..._images,
+          ...picked.where((image) => paths.add(image.path)),
+        ],
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not open the photo picker: $error')),
+      );
+    }
   }
 
   Future<void> _save(String collectionId) async {
-    if (_titleController.text.trim().isEmpty && _noteController.text.trim().isEmpty && _image == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Add a title, note, or photo first.')));
+    if (_titleController.text.trim().isEmpty &&
+        _noteController.text.trim().isEmpty &&
+        _images.isEmpty &&
+        _songTitleController.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Add a title, note, photo, or song first.'),
+        ),
+      );
       return;
     }
     setState(() => _saving = true);
-    await widget.store.addScrap(
-      title: _titleController.text,
-      note: _noteController.text,
-      collectionId: collectionId,
-      image: _image,
-    );
-    if (!mounted) return;
-    _titleController.clear();
-    _noteController.clear();
-    setState(() {
-      _image = null;
-      _saving = false;
-    });
-    widget.onSaved();
+    try {
+      await widget.store.addScrap(
+        title: _titleController.text,
+        note: _noteController.text,
+        collectionId: collectionId,
+        images: _images,
+        songTitle: _songTitleController.text,
+        songUrl: _songUrlController.text,
+      );
+      if (!mounted) return;
+      _titleController.clear();
+      _noteController.clear();
+      _songTitleController.clear();
+      _songUrlController.clear();
+      setState(() {
+        _images = [];
+        _saving = false;
+      });
+      widget.onSaved();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('That memory could not be saved. Try again.'),
+        ),
+      );
+    }
   }
+}
+
+class _PhotoGrid extends StatelessWidget {
+  const _PhotoGrid({
+    required this.images,
+    required this.disabled,
+    required this.onAdd,
+    required this.onRemove,
+  });
+  final List<XFile> images;
+  final bool disabled;
+  final VoidCallback onAdd;
+  final ValueChanged<int> onRemove;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: 12,
+    runSpacing: 12,
+    children: [
+      ...images.asMap().entries.map(
+        (entry) => _PhotoTile(
+          image: entry.value,
+          onRemove: disabled ? null : () => onRemove(entry.key),
+        ),
+      ),
+      InkWell(
+        onTap: disabled ? null : onAdd,
+        borderRadius: BorderRadius.circular(20),
+        child: Ink(
+          width: 132,
+          height: 132,
+          decoration: BoxDecoration(
+            color: const Color(0xfffff5fa),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: const Color(0xffdcaec3), width: 1.5),
+          ),
+          child: const Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                Icons.add_photo_alternate_outlined,
+                color: Color(0xff9d4668),
+                size: 32,
+              ),
+              SizedBox(height: 8),
+              Text('Add photos'),
+            ],
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
+class _PhotoTile extends StatelessWidget {
+  const _PhotoTile({required this.image, this.onRemove});
+  final XFile image;
+  final VoidCallback? onRemove;
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 132,
+    height: 132,
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(20),
+          child: Image.file(File(image.path), fit: BoxFit.cover),
+        ),
+        if (onRemove != null)
+          Positioned(
+            top: 5,
+            right: 5,
+            child: Material(
+              color: Colors.white,
+              shape: const CircleBorder(),
+              child: IconButton(
+                visualDensity: VisualDensity.compact,
+                tooltip: 'Remove photo',
+                onPressed: onRemove,
+                icon: const Icon(Icons.close, size: 18),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+class _SectionHeading extends StatelessWidget {
+  const _SectionHeading({required this.title, required this.subtitle});
+  final String title;
+  final String subtitle;
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(title, style: Theme.of(context).textTheme.labelLarge),
+      const SizedBox(height: 4),
+      Text(subtitle),
+    ],
+  );
+}
+
+class _PaperPanel extends StatelessWidget {
+  const _PaperPanel({required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: Colors.white.withValues(alpha: .82),
+      borderRadius: BorderRadius.circular(24),
+      border: Border.all(color: const Color(0xffffdce9)),
+      boxShadow: const [
+        BoxShadow(
+          color: Color(0x140f0a0c),
+          blurRadius: 24,
+          offset: Offset(0, 10),
+        ),
+      ],
+    ),
+    child: Padding(padding: const EdgeInsets.all(20), child: child),
+  );
 }

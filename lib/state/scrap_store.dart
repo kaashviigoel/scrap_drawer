@@ -36,13 +36,21 @@ class ScrapStore extends ChangeNotifier {
     }
   }
 
-  List<Scrap> scrapsIn(String collectionId) =>
-      _scraps.where((scrap) => scrap.collectionId == collectionId).toList().reversed.toList();
+  List<Scrap> scrapsIn(String collectionId) => _scraps
+      .where((scrap) => scrap.collectionId == collectionId)
+      .toList()
+      .reversed
+      .toList();
 
-  Scrap? randomScrap() => _scraps.isEmpty ? null : _scraps[_random.nextInt(_scraps.length)];
+  Scrap? randomScrap() =>
+      _scraps.isEmpty ? null : _scraps[_random.nextInt(_scraps.length)];
 
   String collectionName(String collectionId) =>
-      _collections.where((collection) => collection.id == collectionId).firstOrNull?.name ?? 'random';
+      _collections
+          .where((collection) => collection.id == collectionId)
+          .firstOrNull
+          ?.name ??
+      'random';
 
   Future<void> addCollection(String name) async {
     final cleaned = name.trim();
@@ -56,16 +64,20 @@ class ScrapStore extends ChangeNotifier {
     required String title,
     required String note,
     required String collectionId,
-    XFile? image,
+    List<XFile> images = const [],
+    String? songTitle,
+    String? songUrl,
   }) async {
     final id = _id();
-    final imagePath = image == null ? null : await _repository.copyImage(image, id);
+    final imagePaths = await _repository.copyImages(images, id);
     final scrap = Scrap(
       id: id,
       title: title.trim().isEmpty ? 'Untitled scrap' : title.trim(),
       note: note.trim(),
       collectionId: collectionId,
-      imagePath: imagePath,
+      imagePaths: imagePaths,
+      songTitle: _cleanOptional(songTitle),
+      songUrl: _cleanOptional(songUrl),
       createdAt: DateTime.now(),
     );
     _scraps = [..._scraps, scrap];
@@ -74,7 +86,7 @@ class ScrapStore extends ChangeNotifier {
   }
 
   Future<void> deleteScrap(Scrap scrap) async {
-    await _repository.deleteImage(scrap.imagePath);
+    await _repository.deleteImages(scrap.imagePaths);
     _scraps = _scraps.where((item) => item.id != scrap.id).toList();
     await _persist();
     notifyListeners();
@@ -92,7 +104,14 @@ class ScrapStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _persist() => _repository.save(collections: _collections, scraps: _scraps);
+  Future<void> _persist() =>
+      _repository.save(collections: _collections, scraps: _scraps);
 
-  String _id() => '${DateTime.now().microsecondsSinceEpoch}-${_random.nextInt(1 << 32)}';
+  String _id() =>
+      '${DateTime.now().microsecondsSinceEpoch}-${_random.nextInt(1 << 32)}';
+
+  String? _cleanOptional(String? value) {
+    final cleaned = value?.trim() ?? '';
+    return cleaned.isEmpty ? null : cleaned;
+  }
 }
