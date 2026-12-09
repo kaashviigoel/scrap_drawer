@@ -17,20 +17,18 @@ class LibraryData {
 
 class LocalScrapRepository {
   static const _libraryKey = 'scrap_drawer.library.v1';
+  static const defaultCollections = [
+    ScrapCollection(id: 'happy', name: 'happy things'),
+    ScrapCollection(id: 'people', name: 'people'),
+    ScrapCollection(id: 'words', name: 'words'),
+    ScrapCollection(id: 'random', name: 'random'),
+  ];
   late final _preferences = SharedPreferencesAsync();
 
   Future<LibraryData> load() async {
     final encoded = await _preferences.getString(_libraryKey);
     if (encoded == null) {
-      return const LibraryData(
-        collections: [
-          ScrapCollection(id: 'happy', name: 'happy things'),
-          ScrapCollection(id: 'people', name: 'people'),
-          ScrapCollection(id: 'words', name: 'words'),
-          ScrapCollection(id: 'random', name: 'random'),
-        ],
-        scraps: [],
-      );
+      return const LibraryData(collections: defaultCollections, scraps: []);
     }
     final decoded = jsonDecode(encoded) as Map<String, dynamic>;
     return LibraryData(
@@ -86,11 +84,11 @@ class LocalScrapRepository {
     return destination.path;
   }
 
-  Future<void> deleteImages(Iterable<String> paths) async {
+  Future<void> deleteFiles(Iterable<String> paths) async {
     for (final path in paths) {
-      final image = File(path);
-      if (await image.exists()) {
-        await image.delete();
+      final file = File(path);
+      if (await file.exists()) {
+        await file.delete();
       }
     }
   }

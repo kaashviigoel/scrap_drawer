@@ -51,9 +51,6 @@ class ScrapStore extends ChangeNotifier {
           .reversed
           .toList();
 
-  Scrap? randomScrap() =>
-      _scraps.isEmpty ? null : _scraps[_random.nextInt(_scraps.length)];
-
   String collectionName(String collectionId) =>
       _collections
           .where((collection) => collection.id == collectionId)
@@ -102,7 +99,7 @@ class ScrapStore extends ChangeNotifier {
   }
 
   Future<void> deleteScrap(Scrap scrap) async {
-    await _repository.deleteImages(scrap.imagePaths);
+    await _repository.deleteFiles(scrap.imagePaths);
     _scraps = _scraps.where((item) => item.id != scrap.id).toList();
     await _persist();
     notifyListeners();
@@ -123,7 +120,7 @@ class ScrapStore extends ChangeNotifier {
     final removed = original.imagePaths.where(
       (path) => !retainedImagePaths.contains(path),
     );
-    await _repository.deleteImages(removed);
+    await _repository.deleteFiles(removed);
     final copied = await _repository.copyImages(newImages, original.id);
     final copiedSong = await _repository.copyAudio(songFile, original.id);
     final cleanedSongUrl = copiedSong ?? _cleanOptional(songUrl);
@@ -147,12 +144,7 @@ class ScrapStore extends ChangeNotifier {
 
   Future<void> clearAll() async {
     await _repository.clearAll();
-    _collections = const [
-      ScrapCollection(id: 'happy', name: 'happy things'),
-      ScrapCollection(id: 'people', name: 'people'),
-      ScrapCollection(id: 'words', name: 'words'),
-      ScrapCollection(id: 'random', name: 'random'),
-    ];
+    _collections = List.of(LocalScrapRepository.defaultCollections);
     _scraps = [];
     notifyListeners();
   }
