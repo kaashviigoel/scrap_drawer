@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../features/add_scrap/add_scrap_screen.dart';
 import '../features/drawers/drawers_screen.dart';
+import '../features/gallery/gallery_review_screen.dart';
 import '../features/home/home_screen.dart';
-import '../features/locker/locker_screen.dart';
+import '../features/locker/locker_gate.dart';
 import '../state/scrap_store.dart';
+import '../widgets/scrap_mark.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({super.key, required this.store});
@@ -29,7 +31,8 @@ class _AppShellState extends State<AppShell> {
         store: widget.store,
         onSaved: () => setState(() => _selectedIndex = 0),
       ),
-      LockerScreen(store: widget.store),
+      GalleryReviewScreen(store: widget.store),
+      LockerGate(store: widget.store),
     ];
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -39,11 +42,26 @@ class _AppShellState extends State<AppShell> {
             children: [
               if (!compact)
                 NavigationRail(
-                  backgroundColor: const Color(0xffffedf4),
-                  indicatorColor: const Color(0xffffc9dc),
+                  minWidth: 196,
+                  backgroundColor: const Color(0xffede9e3),
+                  indicatorColor: const Color(0xffddd3c9),
                   leading: const Padding(
-                    padding: EdgeInsets.only(top: 22, bottom: 20),
-                    child: Icon(Icons.auto_awesome, color: Color(0xff8d365a)),
+                    padding: EdgeInsets.fromLTRB(22, 28, 22, 24),
+                    child: Row(
+                      children: [
+                        ScrapMark(size: 28),
+                        SizedBox(width: 10),
+                        Text(
+                          'SCRAP DRAWER',
+                          style: TextStyle(
+                            fontSize: 12,
+                            letterSpacing: 1.3,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xff4a3935),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                   selectedIndex: _selectedIndex,
                   onDestinationSelected: (index) =>
@@ -64,6 +82,11 @@ class _AppShellState extends State<AppShell> {
                       icon: Icon(Icons.add_circle_outline),
                       selectedIcon: Icon(Icons.add_circle),
                       label: Text('Add scrap'),
+                    ),
+                    NavigationRailDestination(
+                      icon: Icon(Icons.swipe_outlined),
+                      selectedIcon: Icon(Icons.swipe),
+                      label: Text('Review'),
                     ),
                     NavigationRailDestination(
                       icon: Icon(Icons.lock_outline),
@@ -95,6 +118,11 @@ class _AppShellState extends State<AppShell> {
                       icon: Icon(Icons.add_circle_outline),
                       selectedIcon: Icon(Icons.add_circle),
                       label: 'Add',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(Icons.swipe_outlined),
+                      selectedIcon: Icon(Icons.swipe),
+                      label: 'Review',
                     ),
                     NavigationDestination(
                       icon: Icon(Icons.lock_outline),

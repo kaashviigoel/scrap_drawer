@@ -40,14 +40,8 @@ class _AddScrapScreenState extends State<AddScrapScreen> {
             collections.any((item) => item.id == _collectionId)
         ? _collectionId!
         : collections.first.id;
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          colors: [Color(0xfffff9f5), Color(0xffffeef4), Color(0xfff8f3ff)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-      ),
+    return ColoredBox(
+      color: const Color(0xfff7f5f1),
       child: Padding(
         padding: const EdgeInsets.all(32),
         child: Center(
@@ -292,16 +286,16 @@ class _PhotoGrid extends StatelessWidget {
           width: 132,
           height: 132,
           decoration: BoxDecoration(
-            color: const Color(0xfffff5fa),
+            color: const Color(0xffebe6df),
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: const Color(0xffdcaec3), width: 1.5),
+            border: Border.all(color: const Color(0xffcfc5bb), width: 1.5),
           ),
           child: const Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(
                 Icons.add_photo_alternate_outlined,
-                color: Color(0xff9d4668),
+                color: Color(0xff51413b),
                 size: 32,
               ),
               SizedBox(height: 8),
@@ -372,7 +366,7 @@ class _PaperPanel extends StatelessWidget {
     decoration: BoxDecoration(
       color: Colors.white.withValues(alpha: .82),
       borderRadius: BorderRadius.circular(24),
-      border: Border.all(color: const Color(0xffffdce9)),
+      border: Border.all(color: const Color(0xffded7d0)),
       boxShadow: const [
         BoxShadow(
           color: Color(0x140f0a0c),

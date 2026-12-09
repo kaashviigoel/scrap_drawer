@@ -8,7 +8,7 @@ void main() {
   testWidgets('navigation moves from home to drawers', (tester) async {
     final store = ScrapStore(LocalScrapRepository());
     await tester.pumpWidget(MaterialApp(home: AppShell(store: store)));
-    expect(find.text('Your little drawer'), findsOneWidget);
+    expect(find.text('Your archive'), findsOneWidget);
 
     await tester.tap(find.text('Drawers'));
     await tester.pumpAndSettle();

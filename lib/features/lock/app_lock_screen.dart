@@ -13,14 +13,8 @@ class AppLockScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    body: DecoratedBox(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          colors: [Color(0xffffedf4), Color(0xfff1eaff), Color(0xfffff8ee)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-      ),
+    body: ColoredBox(
+      color: const Color(0xfff7f5f1),
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 410),
@@ -33,7 +27,7 @@ class AppLockScreen extends StatelessWidget {
                   width: 112,
                   height: 112,
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: .75),
+                    color: const Color(0xfffffefd),
                     shape: BoxShape.circle,
                     boxShadow: const [
                       BoxShadow(
@@ -46,18 +40,18 @@ class AppLockScreen extends StatelessWidget {
                   child: const Icon(
                     Icons.lock_rounded,
                     size: 46,
-                    color: Color(0xff8b365b),
+                    color: Color(0xff51413b),
                   ),
                 ),
                 const SizedBox(height: 28),
                 Text(
-                  'Scrap Drawer is closed',
+                  'Private locker',
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.displaySmall,
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  'Use Touch ID or your Mac password to open your private little archive.',
+                  'Use Touch ID or your Mac password to open this part of your archive.',
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
@@ -66,7 +60,7 @@ class AppLockScreen extends StatelessWidget {
                   Text(
                     error!,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(color: Color(0xff9b2447)),
+                    style: const TextStyle(color: Color(0xff884633)),
                   ),
                 ],
                 const SizedBox(height: 28),

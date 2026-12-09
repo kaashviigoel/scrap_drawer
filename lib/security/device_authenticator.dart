@@ -8,7 +8,11 @@ class DeviceAuthenticator {
 
   Future<bool> unlock() async {
     final supported = await _authentication.isDeviceSupported();
-    if (!supported) return false;
+    if (!supported) {
+      throw const DeviceAuthenticationException(
+        'This Mac does not have a device password or Touch ID available for this app.',
+      );
+    }
     return _authentication.authenticate(
       localizedReason: 'Unlock your private Scrap Drawer',
       biometricOnly: false,
@@ -16,4 +20,9 @@ class DeviceAuthenticator {
       persistAcrossBackgrounding: true,
     );
   }
+}
+
+class DeviceAuthenticationException implements Exception {
+  const DeviceAuthenticationException(this.message);
+  final String message;
 }

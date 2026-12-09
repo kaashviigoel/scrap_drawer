@@ -12,336 +12,547 @@ class HomeScreen extends StatelessWidget {
   final VoidCallback onAddScrap;
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: const BoxDecoration(
-      gradient: LinearGradient(
-        colors: [Color(0xfffffbf8), Color(0xffffeff5), Color(0xfff7f1ff)],
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-      ),
-    ),
-    child: Padding(
-      padding: const EdgeInsets.all(32),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 920),
-          child: ListView(
-            children: [
-              Text('HOME', style: Theme.of(context).textTheme.labelLarge),
-              const SizedBox(height: 10),
-              Text(
-                'Your little drawer',
-                style: Theme.of(context).textTheme.displaySmall,
-              ),
-              const SizedBox(height: 10),
-              Text(
-                store.scraps.isEmpty
-                    ? 'Start with one tiny thing you do not want to lose.'
-                    : '${store.scraps.length} little ${store.scraps.length == 1 ? 'thing' : 'things'} tucked safely into your world.',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: 28),
-              _HeroCard(
-                isEmpty: store.scraps.isEmpty,
-                onPressed: () {
-                  final scrap = store.randomScrap();
-                  if (scrap == null) {
-                    onAddScrap();
-                  } else {
-                    _showScrap(context, scrap);
-                  }
-                },
-              ),
-              const SizedBox(height: 28),
-              Text(
-                'RECENTLY TUCKED AWAY',
-                style: Theme.of(context).textTheme.labelLarge,
-              ),
-              const SizedBox(height: 12),
-              if (store.scraps.isEmpty)
-                const _EmptyNote()
-              else
-                Wrap(
-                  spacing: 18,
-                  runSpacing: 18,
-                  children: store.scraps.reversed
-                      .take(4)
-                      .map(
-                        (scrap) => _MemoryCard(
-                          scrap: scrap,
-                          onTap: () => _showScrap(context, scrap),
-                        ),
-                      )
-                      .toList(),
-                ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
-
-  void _showScrap(BuildContext context, Scrap scrap) => showDialog<void>(
-    context: context,
-    builder: (context) => Dialog(
-      backgroundColor: const Color(0xfffffcfa),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 680, maxHeight: 720),
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      scrap.title,
-                      style: Theme.of(context).textTheme.headlineSmall,
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close),
-                  ),
-                ],
-              ),
-              Text(
-                store.collectionName(scrap.collectionId).toUpperCase(),
-                style: Theme.of(context).textTheme.labelLarge,
-              ),
-              const SizedBox(height: 16),
-              if (scrap.imagePaths.isNotEmpty)
-                SizedBox(
-                  height: 280,
-                  child: PageView.builder(
-                    itemCount: scrap.imagePaths.length,
-                    itemBuilder: (context, index) => Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(18),
-                        child: Image.file(
-                          File(scrap.imagePaths[index]),
-                          fit: BoxFit.contain,
-                        ),
+  Widget build(BuildContext context) {
+    final latest = store.scraps.isEmpty ? null : store.scraps.last;
+    return ColoredBox(
+      color: const Color(0xfff7f5f1),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(46, 42, 46, 36),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1180),
+            child: ListView(
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _dateLabel(),
+                            style: Theme.of(context).textTheme.labelLarge,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Your archive',
+                            style: Theme.of(context).textTheme.displaySmall,
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-                ),
-              if (scrap.imagePaths.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(
-                    '${scrap.imagePaths.length} photos in this memory',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ),
-              if (scrap.note.isNotEmpty) ...[
-                const SizedBox(height: 16),
-                Expanded(
-                  child: SingleChildScrollView(
-                    child: Text(
-                      scrap.note,
-                      style: Theme.of(context).textTheme.titleMedium,
+                    TextButton.icon(
+                      onPressed: onAddScrap,
+                      icon: const Icon(Icons.add, size: 18),
+                      label: const Text('New memory'),
                     ),
-                  ),
+                  ],
+                ),
+                const SizedBox(height: 34),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final stacked = constraints.maxWidth < 780;
+                    final latestPanel = _LatestMemory(
+                      scrap: latest,
+                      onNew: onAddScrap,
+                      onOpen: latest == null
+                          ? null
+                          : () => _showMemory(context, latest),
+                    );
+                    final details = _ArchiveDetails(
+                      store: store,
+                      onNew: onAddScrap,
+                    );
+                    return stacked
+                        ? Column(
+                            children: [
+                              latestPanel,
+                              const SizedBox(height: 20),
+                              details,
+                            ],
+                          )
+                        : Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(flex: 6, child: latestPanel),
+                              const SizedBox(width: 20),
+                              Expanded(flex: 4, child: details),
+                            ],
+                          );
+                  },
+                ),
+                const SizedBox(height: 42),
+                Row(
+                  children: [
+                    Text(
+                      'Drawers',
+                      style: Theme.of(context).textTheme.headlineSmall,
+                    ),
+                    const Spacer(),
+                    Text(
+                      '${store.collections.length} collections',
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Wrap(
+                  spacing: 14,
+                  runSpacing: 14,
+                  children: store.collections.map((collection) {
+                    final scraps = store.scrapsIn(collection.id);
+                    return _DrawerCard(
+                      name: collection.name,
+                      count: scraps.length,
+                      cover: scraps.isEmpty ? null : scraps.first,
+                    );
+                  }).toList(),
                 ),
               ],
-              if (scrap.songTitle != null) ...[
-                const SizedBox(height: 14),
-                _SongBadge(scrap: scrap),
-              ],
-            ],
+            ),
           ),
         ),
       ),
+    );
+  }
+
+  String _dateLabel() {
+    const names = [
+      'Monday',
+      'Tuesday',
+      'Wednesday',
+      'Thursday',
+      'Friday',
+      'Saturday',
+      'Sunday',
+    ];
+    const months = [
+      'January',
+      'February',
+      'March',
+      'April',
+      'May',
+      'June',
+      'July',
+      'August',
+      'September',
+      'October',
+      'November',
+      'December',
+    ];
+    final now = DateTime.now();
+    return '${names[now.weekday - 1]}, ${months[now.month - 1]} ${now.day}'
+        .toUpperCase();
+  }
+
+  void _showMemory(BuildContext context, Scrap scrap) => showDialog<void>(
+    context: context,
+    builder: (context) => _MemoryDialog(
+      scrap: scrap,
+      collectionName: store.collectionName(scrap.collectionId),
     ),
   );
 }
 
-class _HeroCard extends StatelessWidget {
-  const _HeroCard({required this.isEmpty, required this.onPressed});
-  final bool isEmpty;
-  final VoidCallback onPressed;
+class _LatestMemory extends StatelessWidget {
+  const _LatestMemory({required this.scrap, required this.onNew, this.onOpen});
+  final Scrap? scrap;
+  final VoidCallback onNew;
+  final VoidCallback? onOpen;
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(28),
+    clipBehavior: Clip.antiAlias,
     decoration: BoxDecoration(
-      color: const Color(0xff71314e),
-      borderRadius: BorderRadius.circular(30),
-      boxShadow: const [
-        BoxShadow(
-          color: Color(0x4471334e),
-          blurRadius: 28,
-          offset: Offset(0, 16),
-        ),
-      ],
+      color: const Color(0xffded9d1),
+      borderRadius: BorderRadius.circular(14),
     ),
-    child: Row(
-      children: [
-        Container(
-          width: 68,
-          height: 68,
-          decoration: const BoxDecoration(
-            color: Color(0xffffd6e5),
-            shape: BoxShape.circle,
-          ),
-          child: Icon(
-            isEmpty ? Icons.add_a_photo_outlined : Icons.auto_awesome_rounded,
-            color: const Color(0xff71314e),
-            size: 32,
-          ),
-        ),
-        const SizedBox(width: 20),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                isEmpty ? 'Make your first memory' : 'Open a surprise memory',
-                style: Theme.of(
-                  context,
-                ).textTheme.titleLarge?.copyWith(color: Colors.white),
+    child: AspectRatio(
+      aspectRatio: 1.48,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (scrap?.imagePaths.isNotEmpty ?? false)
+            Image.file(File(scrap!.imagePaths.first), fit: BoxFit.cover)
+          else
+            const _QuietEmptyImage(),
+          if (scrap != null)
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    Colors.transparent,
+                    Colors.black.withValues(alpha: .64),
+                  ],
+                  begin: Alignment.center,
+                  end: Alignment.bottomCenter,
+                ),
               ),
-              const SizedBox(height: 6),
-              Text(
-                isEmpty
-                    ? 'Photos, a note, and its own soundtrack.'
-                    : 'Let the drawer choose a little thing for you.',
-                style: const TextStyle(color: Color(0xffffe7ef)),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 16),
-        FilledButton(
-          onPressed: onPressed,
-          style: FilledButton.styleFrom(
-            backgroundColor: const Color(0xffffd5e4),
-            foregroundColor: const Color(0xff71314e),
-          ),
-          child: Text(isEmpty ? 'Start' : 'Open'),
-        ),
-      ],
-    ),
-  );
-}
-
-class _MemoryCard extends StatelessWidget {
-  const _MemoryCard({required this.scrap, required this.onTap});
-  final Scrap scrap;
-  final VoidCallback onTap;
-  @override
-  Widget build(BuildContext context) => InkWell(
-    onTap: onTap,
-    borderRadius: BorderRadius.circular(20),
-    child: Ink(
-      width: 195,
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: .8),
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x140f0a0c),
-            blurRadius: 18,
-            offset: Offset(0, 8),
+            ),
+          Positioned(
+            left: 26,
+            right: 26,
+            bottom: 24,
+            child: scrap == null
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Nothing saved yet',
+                        style: TextStyle(
+                          color: Color(0xff2d2724),
+                          fontSize: 24,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      const Text(
+                        'Start with a photo, a sentence, or a song.',
+                        style: TextStyle(color: Color(0xff4d4641)),
+                      ),
+                      const SizedBox(height: 18),
+                      OutlinedButton(
+                        onPressed: onNew,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xff312824),
+                          side: const BorderSide(color: Color(0xff312824)),
+                        ),
+                        child: const Text('Create a memory'),
+                      ),
+                    ],
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'MOST RECENT',
+                        style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                          color: const Color(0xfff5eee9),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        scrap!.title,
+                        style: Theme.of(context).textTheme.headlineMedium
+                            ?.copyWith(color: Colors.white),
+                      ),
+                      const SizedBox(height: 12),
+                      TextButton(
+                        onPressed: onOpen,
+                        style: TextButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          padding: EdgeInsets.zero,
+                        ),
+                        child: const Text('Open memory  →'),
+                      ),
+                    ],
+                  ),
           ),
         ],
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
+    ),
+  );
+}
+
+class _QuietEmptyImage extends StatelessWidget {
+  const _QuietEmptyImage();
+  @override
+  Widget build(BuildContext context) => CustomPaint(painter: _PaperPainter());
+}
+
+class _PaperPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = const Color(0xffe7dfd3);
+    canvas.drawRect(Offset.zero & size, paint);
+    paint.color = const Color(0xffc7b8a8);
+    paint.strokeWidth = 1;
+    for (var y = 26.0; y < size.height; y += 34) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
+    }
+    final circle = Paint()..color = const Color(0x22805a48);
+    canvas.drawCircle(Offset(size.width * .72, size.height * .28), 96, circle);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _ArchiveDetails extends StatelessWidget {
+  const _ArchiveDetails({required this.store, required this.onNew});
+  final ScrapStore store;
+  final VoidCallback onNew;
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      _SidePanel(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SizedBox(
-              height: 138,
-              width: double.infinity,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(14),
-                child: scrap.imagePaths.isEmpty
-                    ? const ColoredBox(
-                        color: Color(0xffffe3ec),
-                        child: Icon(
-                          Icons.auto_stories_outlined,
-                          color: Color(0xff9c4668),
-                          size: 36,
-                        ),
-                      )
-                    : Image.file(
-                        File(scrap.imagePaths.first),
-                        fit: BoxFit.cover,
-                      ),
+            const Text(
+              'IN THIS DRAWER',
+              style: TextStyle(
+                letterSpacing: 1.2,
+                fontSize: 11,
+                color: Color(0xff665b54),
+                fontWeight: FontWeight.w700,
               ),
             ),
-            const SizedBox(height: 12),
-            Text(
-              scrap.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            if (scrap.songTitle != null)
-              const Padding(
-                padding: EdgeInsets.only(top: 4),
-                child: Row(
-                  children: [
-                    Icon(Icons.music_note, size: 15),
-                    SizedBox(width: 3),
-                    Text('has a soundtrack', style: TextStyle(fontSize: 11)),
-                  ],
+            const SizedBox(height: 20),
+            Row(
+              children: [
+                Expanded(
+                  child: _Stat(
+                    value: '${store.scraps.length}',
+                    label: 'memories',
+                  ),
                 ),
-              ),
+                Container(width: 1, height: 44, color: const Color(0xffded7d0)),
+                Expanded(
+                  child: _Stat(
+                    value:
+                        '${store.scraps.fold<int>(0, (total, scrap) => total + scrap.imagePaths.length)}',
+                    label: 'photos',
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 22),
+            Text(
+              'Every memory stays on this device and is behind your device lock.',
+              style: Theme.of(
+                context,
+              ).textTheme.bodyMedium?.copyWith(height: 1.45),
+            ),
           ],
         ),
       ),
-    ),
+      const SizedBox(height: 20),
+      _SidePanel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'MAKE A MEMORY',
+              style: TextStyle(
+                letterSpacing: 1.2,
+                fontSize: 11,
+                color: Color(0xff665b54),
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'Keep photos, a small note, and the song attached to the moment.',
+            ),
+            const SizedBox(height: 18),
+            FilledButton.icon(
+              onPressed: onNew,
+              icon: const Icon(Icons.add, size: 18),
+              label: const Text('Add memory'),
+            ),
+          ],
+        ),
+      ),
+    ],
   );
 }
 
-class _SongBadge extends StatelessWidget {
-  const _SongBadge({required this.scrap});
-  final Scrap scrap;
-  @override
-  Widget build(BuildContext context) => InkWell(
-    onTap: scrap.songUrl == null
-        ? null
-        : () async {
-            final url = Uri.tryParse(scrap.songUrl!);
-            if (url != null) {
-              await launchUrl(url, mode: LaunchMode.externalApplication);
-            }
-          },
-    borderRadius: BorderRadius.circular(14),
-    child: Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xffffe8f0),
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Row(
-        children: [
-          const Icon(Icons.music_note_rounded, color: Color(0xff913c61)),
-          const SizedBox(width: 8),
-          Expanded(child: Text(scrap.songTitle!)),
-          if (scrap.songUrl != null) const Icon(Icons.open_in_new, size: 18),
-        ],
-      ),
-    ),
-  );
-}
-
-class _EmptyNote extends StatelessWidget {
-  const _EmptyNote();
+class _SidePanel extends StatelessWidget {
+  const _SidePanel({required this.child});
+  final Widget child;
   @override
   Widget build(BuildContext context) => Container(
+    width: double.infinity,
     padding: const EdgeInsets.all(24),
     decoration: BoxDecoration(
-      color: Colors.white.withValues(alpha: .65),
-      borderRadius: BorderRadius.circular(20),
-      border: Border.all(color: const Color(0xffffdce9)),
+      color: const Color(0xfffffefd),
+      border: Border.all(color: const Color(0xffded7d0)),
+      borderRadius: BorderRadius.circular(14),
     ),
-    child: const Text(
-      'Nothing here yet. Your first saved memory will become a tiny card right here.',
+    child: child,
+  );
+}
+
+class _Stat extends StatelessWidget {
+  const _Stat({required this.value, required this.label});
+  final String value;
+  final String label;
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      Text(value, style: Theme.of(context).textTheme.headlineSmall),
+      const SizedBox(height: 2),
+      Text(
+        label,
+        style: const TextStyle(fontSize: 12, color: Color(0xff665b54)),
+      ),
+    ],
+  );
+}
+
+class _DrawerCard extends StatelessWidget {
+  const _DrawerCard({required this.name, required this.count, this.cover});
+  final String name;
+  final int count;
+  final Scrap? cover;
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 202,
+    height: 128,
+    clipBehavior: Clip.antiAlias,
+    decoration: BoxDecoration(
+      color: const Color(0xffebe6df),
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        if (cover?.imagePaths.isNotEmpty ?? false)
+          Image.file(File(cover!.imagePaths.first), fit: BoxFit.cover)
+        else
+          const ColoredBox(color: Color(0xffe9e3db)),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: cover == null ? .04 : .34),
+          ),
+        ),
+        Positioned(
+          left: 14,
+          right: 14,
+          bottom: 12,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: cover == null ? const Color(0xff302b27) : Colors.white,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              Text(
+                '$count ${count == 1 ? 'memory' : 'memories'}',
+                style: TextStyle(
+                  color: cover == null
+                      ? const Color(0xff665b54)
+                      : Colors.white70,
+                  fontSize: 12,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _MemoryDialog extends StatelessWidget {
+  const _MemoryDialog({required this.scrap, required this.collectionName});
+  final Scrap scrap;
+  final String collectionName;
+  @override
+  Widget build(BuildContext context) => Dialog(
+    backgroundColor: const Color(0xfffffefd),
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 720, maxHeight: 720),
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        collectionName.toUpperCase(),
+                        style: Theme.of(context).textTheme.labelLarge,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        scrap.title,
+                        style: Theme.of(context).textTheme.headlineSmall,
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.close),
+                ),
+              ],
+            ),
+            if (scrap.imagePaths.isNotEmpty) ...[
+              const SizedBox(height: 20),
+              SizedBox(
+                height: 300,
+                child: PageView.builder(
+                  itemCount: scrap.imagePaths.length,
+                  itemBuilder: (_, index) => Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 3),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: Image.file(
+                        File(scrap.imagePaths[index]),
+                        fit: BoxFit.contain,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Text(
+                '${scrap.imagePaths.length} photos',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+            if (scrap.note.isNotEmpty) ...[
+              const SizedBox(height: 18),
+              Expanded(
+                child: SingleChildScrollView(
+                  child: Text(
+                    scrap.note,
+                    style: Theme.of(
+                      context,
+                    ).textTheme.titleMedium?.copyWith(height: 1.45),
+                  ),
+                ),
+              ),
+            ],
+            if (scrap.songTitle != null) ...[
+              const SizedBox(height: 16),
+              InkWell(
+                onTap: scrap.songUrl == null
+                    ? null
+                    : () async {
+                        final url = Uri.tryParse(scrap.songUrl!);
+                        if (url != null) {
+                          await launchUrl(
+                            url,
+                            mode: LaunchMode.externalApplication,
+                          );
+                        }
+                      },
+                child: Row(
+                  children: [
+                    const Icon(Icons.music_note, size: 18),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(scrap.songTitle!)),
+                    if (scrap.songUrl != null)
+                      const Icon(Icons.open_in_new, size: 16),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
     ),
   );
 }
