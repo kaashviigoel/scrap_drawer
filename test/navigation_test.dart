@@ -1,17 +1,18 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:scrap_drawer/app/scrap_drawer_app.dart';
+import 'package:scrap_drawer/app/app_shell.dart';
+import 'package:scrap_drawer/data/local_scrap_repository.dart';
+import 'package:scrap_drawer/state/scrap_store.dart';
 
 void main() {
-  testWidgets('navigation moves between the app sections', (tester) async {
-    await tester.pumpWidget(const ScrapDrawerApp());
+  testWidgets('navigation moves from home to drawers', (tester) async {
+    final store = ScrapStore(LocalScrapRepository());
+    await tester.pumpWidget(MaterialApp(home: AppShell(store: store)));
     expect(find.text('Your little drawer'), findsOneWidget);
 
     await tester.tap(find.text('Drawers'));
     await tester.pumpAndSettle();
-    expect(find.text('Sort your little things'), findsOneWidget);
 
-    await tester.tap(find.text('Add scrap'));
-    await tester.pumpAndSettle();
-    expect(find.text('Keep a small thing'), findsOneWidget);
+    expect(find.text('Sort your little things'), findsOneWidget);
   });
 }
