@@ -68,192 +68,198 @@ class _AddScrapScreenState extends State<AddScrapScreen> {
         ? _collectionId!
         : collections.first.id;
     return Scaffold(
-      backgroundColor: const Color(0xfff7f5f1),
-      body: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 720),
-            child: ListView(
-              children: [
-                Text(
-                  widget.existing == null ? 'MAKE A MEMORY' : 'EDIT MEMORY',
-                  style: Theme.of(context).textTheme.labelLarge,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  widget.existing == null
-                      ? 'Tuck away a little world'
-                      : 'Change the bits that matter',
-                  style: Theme.of(context).textTheme.displaySmall,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'A scrap can be a whole mini album now — add as many photos as you want.',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: 28),
-                _PaperPanel(
-                  child: Column(
-                    children: [
-                      TextField(
-                        controller: _titleController,
-                        textCapitalization: TextCapitalization.sentences,
-                        decoration: const InputDecoration(
-                          labelText: 'Give this memory a name',
-                          prefixIcon: Icon(Icons.edit_note_outlined),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      TextField(
-                        controller: _noteController,
-                        maxLines: 5,
-                        textCapitalization: TextCapitalization.sentences,
-                        decoration: const InputDecoration(
-                          labelText: 'What happened?',
-                          alignLabelWithHint: true,
-                          prefixIcon: Padding(
-                            padding: EdgeInsets.only(bottom: 74),
-                            child: Icon(Icons.auto_stories_outlined),
+      backgroundColor: const Color(0xfffff8f5),
+      body: SafeArea(
+        child: Padding(
+          padding: EdgeInsets.all(
+            MediaQuery.sizeOf(context).width < 600 ? 20 : 32,
+          ),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 720),
+              child: ListView(
+                children: [
+                  Text(
+                    widget.existing == null ? 'MAKE A MEMORY' : 'EDIT MEMORY',
+                    style: Theme.of(context).textTheme.labelLarge,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    widget.existing == null
+                        ? 'Tuck away a little world'
+                        : 'Change the bits that matter',
+                    style: Theme.of(context).textTheme.displaySmall,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'A scrap can be a whole mini album now — add as many photos as you want.',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 28),
+                  _PaperPanel(
+                    child: Column(
+                      children: [
+                        TextField(
+                          controller: _titleController,
+                          textCapitalization: TextCapitalization.sentences,
+                          decoration: const InputDecoration(
+                            labelText: 'Give this memory a name',
+                            prefixIcon: Icon(Icons.edit_note_outlined),
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 16),
-                      DropdownButtonFormField<String>(
-                        initialValue: selectedCollection,
-                        decoration: const InputDecoration(
-                          labelText: 'Which drawer?',
-                          prefixIcon: Icon(Icons.folder_copy_outlined),
+                        const SizedBox(height: 16),
+                        TextField(
+                          controller: _noteController,
+                          maxLines: 5,
+                          textCapitalization: TextCapitalization.sentences,
+                          decoration: const InputDecoration(
+                            labelText: 'What happened?',
+                            alignLabelWithHint: true,
+                            prefixIcon: Padding(
+                              padding: EdgeInsets.only(bottom: 74),
+                              child: Icon(Icons.auto_stories_outlined),
+                            ),
+                          ),
                         ),
-                        items: collections
-                            .map(
-                              (item) => DropdownMenuItem(
-                                value: item.id,
-                                child: Text(item.name),
-                              ),
-                            )
-                            .toList(),
-                        onChanged: _saving
-                            ? null
-                            : (value) => setState(() => _collectionId = value),
-                      ),
-                      const SizedBox(height: 8),
-                      SwitchListTile.adaptive(
-                        value: _isPrivate,
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text('Keep this in the Locker'),
-                        subtitle: const Text(
-                          'It will only appear after device authentication.',
+                        const SizedBox(height: 16),
+                        DropdownButtonFormField<String>(
+                          initialValue: selectedCollection,
+                          decoration: const InputDecoration(
+                            labelText: 'Which drawer?',
+                            prefixIcon: Icon(Icons.folder_copy_outlined),
+                          ),
+                          items: collections
+                              .map(
+                                (item) => DropdownMenuItem(
+                                  value: item.id,
+                                  child: Text(item.name),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: _saving
+                              ? null
+                              : (value) =>
+                                    setState(() => _collectionId = value),
                         ),
-                        onChanged: _saving
-                            ? null
-                            : (value) => setState(() => _isPrivate = value),
-                      ),
-                    ],
+                        const SizedBox(height: 8),
+                        SwitchListTile.adaptive(
+                          value: _isPrivate,
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('Keep this in the Locker'),
+                          subtitle: const Text(
+                            'It will only appear after device authentication.',
+                          ),
+                          onChanged: _saving
+                              ? null
+                              : (value) => setState(() => _isPrivate = value),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(height: 20),
-                _SectionHeading(
-                  title: 'PHOTO ALBUM',
-                  subtitle: _images.isEmpty
-                      ? 'Photos are optional, but you can select multiple at once.'
-                      : '${_images.length} ${_images.length == 1 ? 'photo' : 'photos'} ready to tuck in',
-                ),
-                const SizedBox(height: 12),
-                _PhotoGrid(
-                  images: _images,
-                  disabled: _saving,
-                  onAdd: _pickImages,
-                  onRemove: (index) => setState(
-                    () => _images = [
-                      ..._images.take(index),
-                      ..._images.skip(index + 1),
-                    ],
+                  const SizedBox(height: 20),
+                  _SectionHeading(
+                    title: 'PHOTO ALBUM',
+                    subtitle: _images.isEmpty
+                        ? 'Photos are optional, but you can select multiple at once.'
+                        : '${_images.length} ${_images.length == 1 ? 'photo' : 'photos'} ready to tuck in',
                   ),
-                ),
-                if (_savedImagePaths.isNotEmpty) ...[
                   const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 12,
-                    runSpacing: 12,
-                    children: _savedImagePaths
-                        .asMap()
-                        .entries
-                        .map(
-                          (entry) => _SavedPhotoTile(
-                            path: entry.value,
-                            onRemove: _saving
-                                ? null
-                                : () => setState(
-                                    () => _savedImagePaths.removeAt(entry.key),
-                                  ),
+                  _PhotoGrid(
+                    images: _images,
+                    disabled: _saving,
+                    onAdd: _pickImages,
+                    onRemove: (index) => setState(
+                      () => _images = [
+                        ..._images.take(index),
+                        ..._images.skip(index + 1),
+                      ],
+                    ),
+                  ),
+                  if (_savedImagePaths.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 12,
+                      children: _savedImagePaths
+                          .asMap()
+                          .entries
+                          .map(
+                            (entry) => _SavedPhotoTile(
+                              path: entry.value,
+                              onRemove: _saving
+                                  ? null
+                                  : () => setState(
+                                      () =>
+                                          _savedImagePaths.removeAt(entry.key),
+                                    ),
+                            ),
+                          )
+                          .toList(),
+                    ),
+                  ],
+                  const SizedBox(height: 24),
+                  const _SectionHeading(
+                    title: 'THE SOUNDTRACK',
+                    subtitle:
+                        'Add the song that makes this memory feel like itself.',
+                  ),
+                  const SizedBox(height: 12),
+                  _PaperPanel(
+                    child: Column(
+                      children: [
+                        TextField(
+                          controller: _songTitleController,
+                          decoration: const InputDecoration(
+                            labelText: 'Song title + artist (optional)',
+                            prefixIcon: Icon(Icons.music_note_outlined),
                           ),
-                        )
-                        .toList(),
+                        ),
+                        const SizedBox(height: 12),
+                        OutlinedButton.icon(
+                          onPressed: _saving ? null : _pickSongFile,
+                          icon: const Icon(Icons.audio_file_outlined),
+                          label: Text(
+                            _songFile == null
+                                ? 'Attach an audio file to play in Scrap Drawer'
+                                : _songFile!.name,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'Attach MP3, M4A, WAV, or AAC for in-app playback. Spotify links are saved as references.',
+                          style: TextStyle(fontSize: 12),
+                        ),
+                        const SizedBox(height: 16),
+                        TextField(
+                          controller: _songUrlController,
+                          keyboardType: TextInputType.url,
+                          decoration: const InputDecoration(
+                            labelText:
+                                'Spotify link or direct audio file URL (optional)',
+                            prefixIcon: Icon(Icons.link_outlined),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
+                  const SizedBox(height: 28),
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(54),
+                    ),
+                    onPressed: _saving ? null : () => _save(selectedCollection),
+                    icon: const Icon(Icons.favorite_border_rounded),
+                    label: Text(
+                      _saving
+                          ? 'Saving…'
+                          : widget.existing == null
+                          ? 'Save this memory'
+                          : 'Save changes',
+                    ),
+                  ),
+                  const SizedBox(height: 20),
                 ],
-                const SizedBox(height: 24),
-                const _SectionHeading(
-                  title: 'THE SOUNDTRACK',
-                  subtitle:
-                      'Add the song that makes this memory feel like itself.',
-                ),
-                const SizedBox(height: 12),
-                _PaperPanel(
-                  child: Column(
-                    children: [
-                      TextField(
-                        controller: _songTitleController,
-                        decoration: const InputDecoration(
-                          labelText: 'Song title + artist (optional)',
-                          prefixIcon: Icon(Icons.music_note_outlined),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      OutlinedButton.icon(
-                        onPressed: _saving ? null : _pickSongFile,
-                        icon: const Icon(Icons.audio_file_outlined),
-                        label: Text(
-                          _songFile == null
-                              ? 'Attach an audio file to play in Scrap Drawer'
-                              : _songFile!.name,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      const Text(
-                        'Attach MP3, M4A, WAV, or AAC for in-app playback. Spotify links are saved as references.',
-                        style: TextStyle(fontSize: 12),
-                      ),
-                      const SizedBox(height: 16),
-                      TextField(
-                        controller: _songUrlController,
-                        keyboardType: TextInputType.url,
-                        decoration: const InputDecoration(
-                          labelText:
-                              'Spotify link or direct audio file URL (optional)',
-                          prefixIcon: Icon(Icons.link_outlined),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 28),
-                FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size.fromHeight(54),
-                  ),
-                  onPressed: _saving ? null : () => _save(selectedCollection),
-                  icon: const Icon(Icons.favorite_border_rounded),
-                  label: Text(
-                    _saving
-                        ? 'Saving…'
-                        : widget.existing == null
-                        ? 'Save this memory'
-                        : 'Save changes',
-                  ),
-                ),
-                const SizedBox(height: 20),
-              ],
+              ),
             ),
           ),
         ),

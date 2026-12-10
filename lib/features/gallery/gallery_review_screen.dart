@@ -1,9 +1,10 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:photo_manager/photo_manager.dart';
+import 'package:flutter/services.dart';
 
 import '../../state/scrap_store.dart';
 
@@ -19,6 +20,7 @@ class GalleryReviewScreen extends StatefulWidget {
 
 class _GalleryReviewScreenState extends State<GalleryReviewScreen>
     with WidgetsBindingObserver {
+  static const _macPhotos = MethodChannel('scrap_drawer/photos');
   final _random = Random();
   PermissionState? _permission;
   List<AssetPathEntity> _albums = const [];
@@ -29,6 +31,7 @@ class _GalleryReviewScreenState extends State<GalleryReviewScreen>
   bool _reviewingTray = false;
   bool _committingDeletes = false;
   bool _requestInFlight = false;
+  bool _usingPermissionRecovery = false;
   String? _libraryError;
 
   @override
@@ -40,6 +43,9 @@ class _GalleryReviewScreenState extends State<GalleryReviewScreen>
 
   @override
   void dispose() {
+    if (_usingPermissionRecovery) {
+      unawaited(PhotoManager.setIgnorePermissionCheck(false));
+    }
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -59,6 +65,12 @@ class _GalleryReviewScreenState extends State<GalleryReviewScreen>
       _libraryError = null;
     });
     try {
+      // Ask PhotoKit itself on macOS. This avoids treating a stale plugin
+      // status as the source of truth when the user has already allowed us.
+      if (Platform.isMacOS && await _requestMacPhotoAccess()) {
+        await _loadMacLibrary();
+        return;
+      }
       const option = PermissionRequestOption();
       final current = await PhotoManager.getPermissionState(
         requestOption: option,
@@ -74,6 +86,7 @@ class _GalleryReviewScreenState extends State<GalleryReviewScreen>
       );
       if (!mounted) return;
       if (!permission.hasAccess) {
+        if (await _recoverGrantedMacLibrary()) return;
         setState(() {
           _permission = permission;
           _loading = false;
@@ -90,6 +103,49 @@ class _GalleryReviewScreenState extends State<GalleryReviewScreen>
       });
     } finally {
       _requestInFlight = false;
+    }
+  }
+
+  Future<bool> _requestMacPhotoAccess() async {
+    try {
+      return await _macPhotos.invokeMethod<bool>('requestReadWrite') ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  Future<void> _loadMacLibrary() async {
+    await PhotoManager.setIgnorePermissionCheck(true);
+    _usingPermissionRecovery = true;
+    await _loadAlbums(PermissionState.authorized);
+  }
+
+  /// Some ad-hoc macOS debug builds can receive a stale denied state from
+  /// PhotoKit even after the user has granted Photos access. Probe the actual
+  /// library once; native PhotoKit still enforces the real OS permission.
+  Future<bool> _recoverGrantedMacLibrary() async {
+    try {
+      await PhotoManager.setIgnorePermissionCheck(true);
+      final albums = await PhotoManager.getAssetPathList(
+        type: RequestType.common,
+        hasAll: true,
+      ).timeout(const Duration(seconds: 8));
+      if (albums.isEmpty || !mounted) {
+        await PhotoManager.setIgnorePermissionCheck(false);
+        return false;
+      }
+      _usingPermissionRecovery = true;
+      setState(() {
+        _permission = PermissionState.authorized;
+        _albums = albums;
+        _loading = false;
+      });
+      return true;
+    } catch (_) {
+      await PhotoManager.setIgnorePermissionCheck(false);
+      return false;
     }
   }
 
@@ -189,13 +245,13 @@ class _GalleryReviewScreenState extends State<GalleryReviewScreen>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
-      backgroundColor: const Color(0xfffff7f3),
+      backgroundColor: const Color(0xfff2ece8),
       body: DecoratedBox(
         decoration: const BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [Color(0xffffe6ea), Color(0xfffffbf8), Color(0xfff6e8df)],
+            colors: [Color(0xffeadbdd), Color(0xfff5efeb), Color(0xffeee4df)],
           ),
         ),
         child: SafeArea(
@@ -567,15 +623,13 @@ class _AlbumPicker extends StatelessWidget {
       ),
       const SizedBox(height: 8),
       Text(
-        'Pick a little mess.',
+        'Choose your little mess.',
         style: Theme.of(
           context,
         ).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800),
       ),
       const SizedBox(height: 8),
-      const Text(
-        'We’ll shuffle it for you — one photo at a time, no endless scrolling.',
-      ),
+      const Text('A small shuffle, one photo at a time. No endless scrolling.'),
       const SizedBox(height: 24),
       Expanded(
         child: albums.isEmpty
@@ -585,7 +639,7 @@ class _AlbumPicker extends StatelessWidget {
                   crossAxisCount: 2,
                   crossAxisSpacing: 14,
                   mainAxisSpacing: 14,
-                  childAspectRatio: 1.2,
+                  childAspectRatio: 1.08,
                 ),
                 itemCount: albums.length,
                 itemBuilder: (context, index) => _AlbumTile(
@@ -598,98 +652,214 @@ class _AlbumPicker extends StatelessWidget {
   );
 }
 
-class _AlbumTile extends StatelessWidget {
+class _AlbumTile extends StatefulWidget {
   const _AlbumTile({required this.album, required this.onTap});
   final AssetPathEntity album;
   final VoidCallback onTap;
+
+  @override
+  State<_AlbumTile> createState() => _AlbumTileState();
+}
+
+class _AlbumTileState extends State<_AlbumTile> {
+  var _hovering = false;
+
+  IconData get _emptyIcon {
+    final name = widget.album.name.toLowerCase();
+    if (name.contains('video')) return Icons.movie_filter_rounded;
+    if (name.contains('favorite')) return Icons.star_rounded;
+    if (name.contains('screen')) return Icons.screenshot_monitor_rounded;
+    if (name.contains('selfie')) return Icons.face_retouching_natural_rounded;
+    if (name.contains('live')) return Icons.motion_photos_on_rounded;
+    if (name.contains('portrait')) return Icons.portrait_rounded;
+    return Icons.photo_library_outlined;
+  }
+
   Future<(int, AssetEntity?)> _preview() async {
-    final count = await album.assetCountAsync;
+    final count = await widget.album.assetCountAsync;
     if (count == 0) return (count, null);
-    final assets = await album.getAssetListPaged(page: 0, size: 1);
+    final assets = await widget.album.getAssetListPaged(page: 0, size: 1);
     return (count, assets.isEmpty ? null : assets.first);
+  }
+
+  List<Color> get _emptyColours {
+    const palettes = [
+      [Color(0xffefd7d7), Color(0xfffff5e8)],
+      [Color(0xffd9e2e5), Color(0xfff2ece6)],
+      [Color(0xffe4d9cc), Color(0xfffff8e8)],
+      [Color(0xffdfd5e5), Color(0xfff7eff4)],
+    ];
+    return palettes[widget.album.name.hashCode.abs() % palettes.length];
   }
 
   @override
   Widget build(BuildContext context) => FutureBuilder<(int, AssetEntity?)>(
     future: _preview(),
-    builder: (context, snapshot) => InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(22),
-      child: Ink(
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [Color(0xfffffdfb), Color(0xffffe9e9)],
-          ),
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: const Color(0xffe8cfc8)),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x162c1513),
-              blurRadius: 14,
-              offset: Offset(0, 8),
-            ),
-          ],
-        ),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (snapshot.data?.$2 != null)
-              FutureBuilder<Uint8List?>(
-                future: snapshot.data!.$2!.thumbnailDataWithSize(
-                  const ThumbnailSize(640, 420),
-                ),
-                builder: (context, image) => image.data == null
-                    ? const SizedBox()
-                    : ClipRRect(
-                        borderRadius: BorderRadius.circular(21),
-                        child: Image.memory(image.data!, fit: BoxFit.cover),
-                      ),
-              ),
-            DecoratedBox(
+    builder: (context, snapshot) {
+      final asset = snapshot.data?.$2;
+      final empty = asset == null;
+      return MouseRegion(
+        onEnter: (_) => setState(() => _hovering = true),
+        onExit: (_) => setState(() => _hovering = false),
+        child: AnimatedScale(
+          duration: const Duration(milliseconds: 170),
+          curve: Curves.easeOutBack,
+          scale: _hovering ? 1.025 : 1,
+          child: InkWell(
+            onTap: widget.onTap,
+            borderRadius: BorderRadius.circular(24),
+            child: Ink(
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(21),
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: snapshot.data?.$2 == null
-                      ? const [Color(0x00ffffff), Color(0x00ffffff)]
-                      : const [Color(0x00000000), Color(0xcc2d1715)],
+                gradient: empty
+                    ? LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: _emptyColours,
+                      )
+                    : null,
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(
+                  color: empty
+                      ? const Color(0xffddc8c5)
+                      : const Color(0xffe5d7d1),
                 ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    Icons.auto_awesome_mosaic_rounded,
-                    color: snapshot.data?.$2 == null
-                        ? const Color(0xff9d625d)
-                        : Colors.white,
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x182c1513),
+                    blurRadius: 16,
+                    offset: Offset(0, 8),
                   ),
-                  const Spacer(),
-                  Text(
-                    album.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      color: snapshot.data?.$2 == null ? null : Colors.white,
+                ],
+              ),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (asset != null)
+                    FutureBuilder<Uint8List?>(
+                      future: asset.thumbnailDataWithSize(
+                        const ThumbnailSize(640, 520),
+                      ),
+                      builder: (context, image) => image.data == null
+                          ? const SizedBox()
+                          : ClipRRect(
+                              borderRadius: BorderRadius.circular(23),
+                              child: Image.memory(
+                                image.data!,
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                    ),
+                  if (empty) _EmptyAlbumPreview(icon: _emptyIcon),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(23),
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: empty
+                            ? const [Color(0x00ffffff), Color(0x220b0605)]
+                            : const [Color(0x00000000), Color(0xd52d1715)],
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '${snapshot.data?.$1 ?? 0} items',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: snapshot.data?.$2 == null ? null : Colors.white70,
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: empty
+                                ? const Color(0x99fffdf9)
+                                : const Color(0xcfffffff),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            empty
+                                ? Icons.folder_open_rounded
+                                : Icons.auto_awesome_mosaic_rounded,
+                            size: 18,
+                            color: const Color(0xff805550),
+                          ),
+                        ),
+                        const Spacer(),
+                        Text(
+                          widget.album.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(
+                                color: empty
+                                    ? const Color(0xff3d302d)
+                                    : Colors.white,
+                              ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          '${snapshot.data?.$1 ?? 0} ${snapshot.data?.$1 == 1 ? 'item' : 'items'}',
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: empty
+                                    ? const Color(0xff735e59)
+                                    : Colors.white70,
+                              ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
             ),
-          ],
+          ),
         ),
-      ),
+      );
+    },
+  );
+}
+
+class _EmptyAlbumPreview extends StatelessWidget {
+  const _EmptyAlbumPreview({required this.icon});
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Stack(
+      alignment: Alignment.center,
+      children: [
+        Transform.rotate(
+          angle: -.12,
+          child: Container(
+            width: 90,
+            height: 106,
+            decoration: BoxDecoration(
+              color: const Color(0x99fffdfa),
+              border: Border.all(color: const Color(0xffead8d1)),
+              borderRadius: BorderRadius.circular(8),
+            ),
+          ),
+        ),
+        Transform.rotate(
+          angle: .08,
+          child: Container(
+            width: 92,
+            height: 108,
+            decoration: BoxDecoration(
+              color: const Color(0xfffdf9f5),
+              border: Border.all(color: const Color(0xffead8d1)),
+              borderRadius: BorderRadius.circular(8),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x18513934),
+                  blurRadius: 10,
+                  offset: Offset(0, 5),
+                ),
+              ],
+            ),
+            child: Icon(icon, color: const Color(0xff97645e), size: 34),
+          ),
+        ),
+      ],
     ),
   );
 }

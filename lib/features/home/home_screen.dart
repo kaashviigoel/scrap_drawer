@@ -13,114 +13,125 @@ class HomeScreen extends StatelessWidget {
     required this.store,
     required this.onAddScrap,
     required this.onOpenDrawer,
+    required this.onReview,
   });
   final ScrapStore store;
   final VoidCallback onAddScrap;
   final ValueChanged<String> onOpenDrawer;
+  final VoidCallback onReview;
 
   @override
   Widget build(BuildContext context) {
     final latest = store.publicScraps.isEmpty ? null : store.publicScraps.last;
-    return ColoredBox(
-      color: const Color(0xfff7f5f1),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(46, 42, 46, 36),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1180),
-            child: ListView(
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            _dateLabel(),
-                            style: Theme.of(context).textTheme.labelLarge,
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            'Your archive',
-                            style: Theme.of(context).textTheme.displaySmall,
-                          ),
-                        ],
-                      ),
-                    ),
-                    TextButton.icon(
-                      onPressed: onAddScrap,
-                      icon: const Icon(Icons.add, size: 18),
-                      label: const Text('New memory'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 34),
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final stacked = constraints.maxWidth < 780;
-                    final latestPanel = _LatestMemory(
-                      scrap: latest,
-                      onNew: onAddScrap,
-                      onOpen: latest == null
-                          ? null
-                          : () => _showMemory(context, latest),
-                    );
-                    final details = _ArchiveDetails(
-                      store: store,
-                      onNew: onAddScrap,
-                    );
-                    return stacked
-                        ? Column(
-                            children: [
-                              latestPanel,
-                              const SizedBox(height: 20),
-                              details,
-                            ],
-                          )
-                        : Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(flex: 6, child: latestPanel),
-                              const SizedBox(width: 20),
-                              Expanded(flex: 4, child: details),
-                            ],
-                          );
-                  },
-                ),
-                const SizedBox(height: 42),
-                Row(
-                  children: [
-                    Text(
-                      'Drawers',
-                      style: Theme.of(context).textTheme.headlineSmall,
-                    ),
-                    const Spacer(),
-                    Text(
-                      '${store.collections.length} collections',
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                Wrap(
-                  spacing: 14,
-                  runSpacing: 14,
-                  children: store.collections.map((collection) {
-                    final scraps = store.scrapsIn(collection.id);
-                    return _DrawerCard(
-                      name: collection.name,
-                      count: scraps.length,
-                      cover: scraps.isEmpty ? null : scraps.first,
-                      onTap: () => onOpenDrawer(collection.id),
-                    );
-                  }).toList(),
-                ),
-              ],
-            ),
-          ),
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xfffff8f5), Color(0xfff3e8e8), Color(0xfff8f2ee)],
         ),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final compact = constraints.maxWidth < 700;
+          return Padding(
+            padding: EdgeInsets.fromLTRB(
+              compact ? 20 : 46,
+              compact ? 24 : 42,
+              compact ? 20 : 46,
+              compact ? 20 : 36,
+            ),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1180),
+                child: ListView(
+                  children: [
+                    _HomeHeader(
+                      compact: compact,
+                      dateLabel: _dateLabel(),
+                      onAdd: onAddScrap,
+                    ),
+                    const SizedBox(height: 28),
+                    LayoutBuilder(
+                      builder: (context, inner) {
+                        final stacked = inner.maxWidth < 780;
+                        final latestPanel = _LatestMemory(
+                          scrap: latest,
+                          onNew: onAddScrap,
+                          onOpen: latest == null
+                              ? null
+                              : () => _showMemory(context, latest),
+                        );
+                        final details = _ArchiveDetails(
+                          store: store,
+                          onNew: onAddScrap,
+                        );
+                        return stacked
+                            ? Column(
+                                children: [
+                                  latestPanel,
+                                  const SizedBox(height: 20),
+                                  details,
+                                ],
+                              )
+                            : Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(flex: 6, child: latestPanel),
+                                  const SizedBox(width: 20),
+                                  Expanded(flex: 4, child: details),
+                                ],
+                              );
+                      },
+                    ),
+                    const SizedBox(height: 26),
+                    _LittleRitual(
+                      remaining: store.publicScraps.length,
+                      onReview: onReview,
+                    ),
+                    const SizedBox(height: 38),
+                    Row(
+                      children: [
+                        Text(
+                          'Drawers',
+                          style: Theme.of(context).textTheme.headlineSmall,
+                        ),
+                        const Spacer(),
+                        Text(
+                          '${store.collections.length} collections',
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    LayoutBuilder(
+                      builder: (context, drawerConstraints) {
+                        final narrow = drawerConstraints.maxWidth < 520;
+                        final cardWidth = narrow
+                            ? (drawerConstraints.maxWidth - 12) / 2
+                            : 202.0;
+                        return Wrap(
+                          spacing: 12,
+                          runSpacing: 12,
+                          children: store.collections.map((collection) {
+                            final scraps = store.scrapsIn(collection.id);
+                            return _DrawerCard(
+                              width: cardWidth,
+                              name: collection.name,
+                              count: scraps.length,
+                              cover: scraps.isEmpty ? null : scraps.first,
+                              onTap: () => onOpenDrawer(collection.id),
+                            );
+                          }).toList(),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -173,6 +184,46 @@ class HomeScreen extends StatelessWidget {
       },
     ),
   );
+}
+
+class _HomeHeader extends StatelessWidget {
+  const _HomeHeader({
+    required this.compact,
+    required this.dateLabel,
+    required this.onAdd,
+  });
+  final bool compact;
+  final String dateLabel;
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    final heading = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(dateLabel, style: Theme.of(context).textTheme.labelLarge),
+        const SizedBox(height: 8),
+        Text('Your archive', style: Theme.of(context).textTheme.displaySmall),
+      ],
+    );
+    final action = TextButton.icon(
+      onPressed: onAdd,
+      icon: const Icon(Icons.add, size: 18),
+      label: const Text('New memory'),
+    );
+    return compact
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [heading, const SizedBox(height: 12), action],
+          )
+        : Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(child: heading),
+              action,
+            ],
+          );
+  }
 }
 
 class _LatestMemory extends StatelessWidget {
@@ -270,6 +321,63 @@ class _LatestMemory extends StatelessWidget {
           ),
         ],
       ),
+    ),
+  );
+}
+
+class _LittleRitual extends StatelessWidget {
+  const _LittleRitual({required this.remaining, required this.onReview});
+  final int remaining;
+  final VoidCallback onReview;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.fromLTRB(22, 18, 18, 18),
+    decoration: BoxDecoration(
+      color: const Color(0xfff5e9e6),
+      borderRadius: BorderRadius.circular(22),
+      border: Border.all(color: const Color(0xffdfc8c6)),
+    ),
+    child: Row(
+      children: [
+        Container(
+          width: 48,
+          height: 48,
+          decoration: const BoxDecoration(
+            color: Color(0xfffff5cf),
+            shape: BoxShape.circle,
+          ),
+          child: const Icon(
+            Icons.auto_awesome_rounded,
+            color: Color(0xff825c4d),
+          ),
+        ),
+        const SizedBox(width: 15),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'A tiny photo ritual',
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                remaining == 0
+                    ? 'Start with ten photos. Keep only what still feels good.'
+                    : 'Take a soft five-minute reset in your photo library.',
+                style: const TextStyle(color: Color(0xff715f59)),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 12),
+        TextButton.icon(
+          onPressed: onReview,
+          icon: const Icon(Icons.swipe_rounded, size: 18),
+          label: const Text('Start'),
+        ),
+      ],
     ),
   );
 }
@@ -413,22 +521,25 @@ class _Stat extends StatelessWidget {
 
 class _DrawerCard extends StatelessWidget {
   const _DrawerCard({
+    required this.width,
     required this.name,
     required this.count,
     this.cover,
     required this.onTap,
   });
+  final double width;
   final String name;
   final int count;
   final Scrap? cover;
   final VoidCallback onTap;
+
   @override
   Widget build(BuildContext context) => InkWell(
     onTap: onTap,
     borderRadius: BorderRadius.circular(12),
     child: Container(
-      width: 202,
-      height: 128,
+      width: width,
+      height: width < 170 ? 118 : 128,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: const Color(0xffebe6df),
@@ -440,7 +551,16 @@ class _DrawerCard extends StatelessWidget {
           if (cover?.imagePaths.isNotEmpty ?? false)
             Image.file(File(cover!.imagePaths.first), fit: BoxFit.cover)
           else
-            const ColoredBox(color: Color(0xffe9e3db)),
+            DecoratedBox(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [Color(0xffffeadf), Color(0xffead8d8)],
+                ),
+              ),
+              child: _EmptyDrawerPreview(seed: name.hashCode),
+            ),
           DecoratedBox(
             decoration: BoxDecoration(
               color: Colors.black.withValues(alpha: cover == null ? .04 : .34),
@@ -481,6 +601,61 @@ class _DrawerCard extends StatelessWidget {
       ),
     ),
   );
+}
+
+class _EmptyDrawerPreview extends StatelessWidget {
+  const _EmptyDrawerPreview({required this.seed});
+  final int seed;
+
+  @override
+  Widget build(BuildContext context) {
+    const colours = [
+      Color(0xffc98683),
+      Color(0xff8b9da3),
+      Color(0xffb49a75),
+      Color(0xffa188a0),
+    ];
+    final colour = colours[seed.abs() % colours.length];
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        Transform.rotate(
+          angle: -.10,
+          child: Container(
+            width: 72,
+            height: 76,
+            decoration: BoxDecoration(
+              color: const Color(0xfffffcf8),
+              border: Border.all(color: const Color(0xffeaded7)),
+              borderRadius: BorderRadius.circular(5),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x24533933),
+                  blurRadius: 8,
+                  offset: Offset(0, 4),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Transform.rotate(
+          angle: .08,
+          child: Container(
+            width: 76,
+            height: 80,
+            decoration: BoxDecoration(
+              color: const Color(0xfffffcf8),
+              border: Border.all(color: const Color(0xffeaded7)),
+              borderRadius: BorderRadius.circular(5),
+            ),
+            child: Center(
+              child: Icon(Icons.auto_awesome_rounded, color: colour, size: 30),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 class _MemoryDialog extends StatelessWidget {

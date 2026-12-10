@@ -1,5 +1,5 @@
 name: scrap_drawer
-description: "A new Flutter project."
+description: "A private scrapbook and photo-decluttering app."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -36,6 +36,7 @@ dependencies:
   path_provider: ^2.1.6
   photo_manager: ^3.12.0
   shared_preferences: ^2.5.6
+  webview_flutter: ^4.13.0
 
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
@@ -51,6 +52,7 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.14.4
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
@@ -62,6 +64,15 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: assets/branding/scrap_drawer_icon.png
+  min_sdk_android: 21
+  macos:
+    generate: true
+    image_path: assets/branding/scrap_drawer_icon.png
 
   # To add assets to your application, add an assets section, like this:
   # assets:

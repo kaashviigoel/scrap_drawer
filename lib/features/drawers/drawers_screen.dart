@@ -37,13 +37,25 @@ class _DrawersScreenState extends State<DrawersScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final compact = MediaQuery.sizeOf(context).width < 700;
     final scraps = _selectedCollectionId == null
         ? widget.store.publicScraps.reversed.toList()
         : widget.store.scrapsIn(_selectedCollectionId!);
-    return ColoredBox(
-      color: const Color(0xfff7f5f1),
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xfff2ece8), Color(0xffeee4e2), Color(0xfff5efeb)],
+        ),
+      ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(46, 42, 46, 28),
+        padding: EdgeInsets.fromLTRB(
+          compact ? 20 : 46,
+          compact ? 24 : 42,
+          compact ? 20 : 46,
+          compact ? 16 : 28,
+        ),
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 1120),
@@ -95,7 +107,7 @@ class _DrawersScreenState extends State<DrawersScreen> {
                           builder: (context, constraints) {
                             final cardWidth = constraints.maxWidth < 700
                                 ? (constraints.maxWidth - 12) / 2
-                                : 218.0;
+                                : 238.0;
                             return SingleChildScrollView(
                               child: Wrap(
                                 spacing: 12,
@@ -108,6 +120,12 @@ class _DrawersScreenState extends State<DrawersScreen> {
                                         scrap: entry.value,
                                         width: cardWidth,
                                         tall: entry.key % 3 == 1,
+                                        tilt: [
+                                          -.018,
+                                          .012,
+                                          -.008,
+                                          .02,
+                                        ][entry.key % 4],
                                         onTap: () => _open(entry.value),
                                       ),
                                     )
@@ -181,86 +199,147 @@ class _DrawersScreenState extends State<DrawersScreen> {
   }
 }
 
-class _BoardCard extends StatelessWidget {
+class _BoardCard extends StatefulWidget {
   const _BoardCard({
     required this.scrap,
     required this.width,
     required this.tall,
+    required this.tilt,
     required this.onTap,
   });
   final Scrap scrap;
   final double width;
   final bool tall;
+  final double tilt;
   final VoidCallback onTap;
+
   @override
-  Widget build(BuildContext context) => InkWell(
-    onTap: onTap,
-    borderRadius: BorderRadius.circular(12),
-    child: Ink(
-      width: width,
-      decoration: BoxDecoration(
-        color: const Color(0xfffffefd),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xffded7d0)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (scrap.imagePaths.isNotEmpty)
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: SizedBox(
-                  height: tall ? 250 : 154,
-                  width: double.infinity,
-                  child: Image.file(
-                    File(scrap.imagePaths.first),
-                    fit: BoxFit.cover,
-                  ),
+  State<_BoardCard> createState() => _BoardCardState();
+}
+
+class _BoardCardState extends State<_BoardCard> {
+  var _hovering = false;
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+    onEnter: (_) => setState(() => _hovering = true),
+    onExit: (_) => setState(() => _hovering = false),
+    child: AnimatedScale(
+      duration: const Duration(milliseconds: 160),
+      curve: Curves.easeOutBack,
+      scale: _hovering ? 1.035 : 1,
+      child: AnimatedRotation(
+        duration: const Duration(milliseconds: 180),
+        turns: _hovering ? 0 : widget.tilt,
+        child: InkWell(
+          onTap: widget.onTap,
+          borderRadius: BorderRadius.circular(18),
+          child: Ink(
+            width: widget.width,
+            decoration: BoxDecoration(
+              color: const Color(0xfffffefd),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: const Color(0xffead5d0)),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x1b5f322d),
+                  blurRadius: 14,
+                  offset: Offset(0, 8),
                 ),
-              )
-            else
-              Container(
-                height: tall ? 190 : 126,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: const Color(0xffebe6df),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: const Icon(Icons.auto_stories_outlined),
-              ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(5, 10, 5, 5),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    scrap.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  if (scrap.note.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Text(
-                        scrap.note,
-                        maxLines: tall ? 4 : 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  if (scrap.songTitle != null)
-                    const Padding(
-                      padding: EdgeInsets.only(top: 6),
-                      child: Icon(Icons.music_note, size: 15),
-                    ),
-                ],
-              ),
+              ],
             ),
-          ],
+            child: Stack(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (widget.scrap.imagePaths.isNotEmpty)
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: SizedBox(
+                            height: widget.tall ? 250 : 164,
+                            width: double.infinity,
+                            child: Image.file(
+                              File(widget.scrap.imagePaths.first),
+                              fit: BoxFit.cover,
+                            ),
+                          ),
+                        )
+                      else
+                        Container(
+                          height: widget.tall ? 190 : 136,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: const Color(0xffffe8df),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Icon(Icons.auto_stories_outlined),
+                        ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(5, 10, 5, 5),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              widget.scrap.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            if (widget.scrap.note.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: Text(
+                                  widget.scrap.note,
+                                  maxLines: widget.tall ? 4 : 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Positioned(
+                  top: -3,
+                  left: widget.width * .32,
+                  child: Transform.rotate(
+                    angle: -.08,
+                    child: Container(
+                      width: 76,
+                      height: 21,
+                      color: const Color(0x88edb6b2),
+                    ),
+                  ),
+                ),
+                if (widget.scrap.songTitle != null)
+                  const Positioned(right: 16, top: 15, child: _MusicSticker()),
+              ],
+            ),
+          ),
         ),
       ),
+    ),
+  );
+}
+
+class _MusicSticker extends StatelessWidget {
+  const _MusicSticker();
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 30,
+    height: 30,
+    decoration: const BoxDecoration(
+      color: Color(0xfffff5cd),
+      shape: BoxShape.circle,
+    ),
+    child: const Icon(
+      Icons.music_note_rounded,
+      size: 17,
+      color: Color(0xff80594f),
     ),
   );
 }
@@ -322,8 +401,13 @@ class _MemoryDialog extends StatelessWidget {
                         child: PageView(
                           children: scrap.imagePaths
                               .map(
-                                (path) =>
-                                    Image.file(File(path), fit: BoxFit.contain),
+                                (path) => ClipRRect(
+                                  borderRadius: BorderRadius.circular(14),
+                                  child: Image.file(
+                                    File(path),
+                                    fit: BoxFit.cover,
+                                  ),
+                                ),
                               )
                               .toList(),
                         ),

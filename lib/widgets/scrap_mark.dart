@@ -1,17 +1,77 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
-class ScrapMark extends StatelessWidget {
-  const ScrapMark({super.key, this.size = 34, this.dark = true});
+/// A tiny scrapbook drawer with a heart inside. It softly bobs and gives a
+/// little spin on tap, so the app mark feels alive without being distracting.
+class ScrapMark extends StatefulWidget {
+  const ScrapMark({
+    super.key,
+    this.size = 34,
+    this.dark = true,
+    this.interactive = false,
+  });
+
   final double size;
   final bool dark;
+  final bool interactive;
+
+  @override
+  State<ScrapMark> createState() => _ScrapMarkState();
+}
+
+class _ScrapMarkState extends State<ScrapMark>
+    with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1800),
+  )..repeat(reverse: true);
+  var _tapped = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _bump() {
+    if (!widget.interactive) return;
+    setState(() => _tapped = true);
+    _controller.forward(from: 0).whenComplete(() {
+      if (mounted) setState(() => _tapped = false);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
-    final ink = dark ? const Color(0xff4a3935) : const Color(0xfffffefd);
-    return SizedBox(
-      width: size,
-      height: size,
-      child: CustomPaint(painter: _ScrapMarkPainter(ink)),
+    final ink = widget.dark ? const Color(0xff59433f) : const Color(0xfffff8f5);
+    return Semantics(
+      button: widget.interactive,
+      label: 'Scrap Drawer mark',
+      child: GestureDetector(
+        onTap: _bump,
+        child: AnimatedBuilder(
+          animation: _controller,
+          builder: (context, child) {
+            final wave = math.sin(_controller.value * math.pi);
+            return Transform.translate(
+              offset: Offset(0, -wave * widget.size * .035),
+              child: Transform.rotate(
+                angle: _tapped ? wave * .16 : wave * .025,
+                child: Transform.scale(
+                  scale: 1 + wave * (widget.interactive ? .10 : .025),
+                  child: child,
+                ),
+              ),
+            );
+          },
+          child: SizedBox(
+            width: widget.size,
+            height: widget.size,
+            child: CustomPaint(painter: _ScrapMarkPainter(ink)),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -19,6 +79,7 @@ class ScrapMark extends StatelessWidget {
 class _ScrapMarkPainter extends CustomPainter {
   const _ScrapMarkPainter(this.ink);
   final Color ink;
+
   @override
   void paint(Canvas canvas, Size size) {
     final unit = size.shortestSide;

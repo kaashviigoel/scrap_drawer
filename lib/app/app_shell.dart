@@ -53,6 +53,7 @@ class _AppShellState extends State<AppShell> {
         store: widget.store,
         onAddScrap: _openAdd,
         onOpenDrawer: _openDrawer,
+        onReview: () => setState(() => _selectedIndex = 3),
       ),
       DrawersScreen(store: widget.store, initialCollectionId: _drawerId),
       AddScrapScreen(
@@ -74,22 +75,35 @@ class _AppShellState extends State<AppShell> {
               if (!compact)
                 NavigationRail(
                   minWidth: 196,
-                  backgroundColor: const Color(0xffede9e3),
-                  indicatorColor: const Color(0xffddd3c9),
-                  leading: const Padding(
+                  backgroundColor: const Color(0xfff1e9e6),
+                  indicatorColor: const Color(0xffe3cec9),
+                  leading: Padding(
                     padding: EdgeInsets.fromLTRB(22, 28, 22, 24),
                     child: Row(
                       children: [
-                        ScrapMark(size: 28),
-                        SizedBox(width: 10),
-                        Text(
-                          'SCRAP DRAWER',
-                          style: TextStyle(
-                            fontSize: 12,
-                            letterSpacing: 1.3,
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xff4a3935),
-                          ),
+                        ScrapMark(size: 30, interactive: true),
+                        const SizedBox(width: 10),
+                        const Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'SCRAP DRAWER',
+                              style: TextStyle(
+                                fontSize: 12,
+                                letterSpacing: 1.3,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xff59433f),
+                              ),
+                            ),
+                            SizedBox(height: 2),
+                            Text(
+                              'little archive',
+                              style: TextStyle(
+                                fontSize: 10,
+                                color: Color(0xff927772),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -126,11 +140,33 @@ class _AppShellState extends State<AppShell> {
                     ),
                   ],
                 ),
-              Expanded(child: pages[_selectedIndex]),
+              Expanded(
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 320),
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeInCubic,
+                  transitionBuilder: (child, animation) => FadeTransition(
+                    opacity: animation,
+                    child: SlideTransition(
+                      position: Tween<Offset>(
+                        begin: const Offset(.018, 0),
+                        end: Offset.zero,
+                      ).animate(animation),
+                      child: child,
+                    ),
+                  ),
+                  child: KeyedSubtree(
+                    key: ValueKey(_selectedIndex),
+                    child: pages[_selectedIndex],
+                  ),
+                ),
+              ),
             ],
           ),
           bottomNavigationBar: compact
               ? NavigationBar(
+                  height: 72,
+                  labelBehavior: NavigationDestinationLabelBehavior.alwaysHide,
                   selectedIndex: _selectedIndex,
                   onDestinationSelected: (index) =>
                       setState(() => _selectedIndex = index),

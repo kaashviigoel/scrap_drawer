@@ -72,8 +72,14 @@ class _LockerLockScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    body: ColoredBox(
-      color: const Color(0xfff7f5f1),
+    body: DecoratedBox(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xff4f3c46), Color(0xff6b4d54), Color(0xff3e3039)],
+        ),
+      ),
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 410),
@@ -86,7 +92,7 @@ class _LockerLockScreen extends StatelessWidget {
                   width: 112,
                   height: 112,
                   decoration: const BoxDecoration(
-                    color: Color(0xfffffefd),
+                    color: Color(0xfff1dfd8),
                     shape: BoxShape.circle,
                     boxShadow: [
                       BoxShadow(
@@ -99,33 +105,39 @@ class _LockerLockScreen extends StatelessWidget {
                   child: const Icon(
                     Icons.lock_rounded,
                     size: 46,
-                    color: Color(0xff51413b),
+                    color: Color(0xff694951),
                   ),
                 ),
                 const SizedBox(height: 28),
                 Text(
                   'Private locker',
                   textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.displaySmall,
+                  style: Theme.of(context).textTheme.displaySmall?.copyWith(
+                    color: const Color(0xfffff8f4),
+                  ),
                 ),
                 const SizedBox(height: 12),
                 Text(
                   'Use Touch ID or your Mac password to open this part of your archive.',
                   textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.titleMedium,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    color: const Color(0xffeddeda),
+                  ),
                 ),
                 if (error != null) ...[
                   const SizedBox(height: 16),
                   Text(
                     error!,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(color: Color(0xff884633)),
+                    style: const TextStyle(color: Color(0xffffb9ad)),
                   ),
                 ],
                 const SizedBox(height: 28),
                 FilledButton.icon(
                   style: FilledButton.styleFrom(
                     minimumSize: const Size.fromHeight(52),
+                    backgroundColor: const Color(0xffe7b9ae),
+                    foregroundColor: const Color(0xff503840),
                   ),
                   onPressed: isUnlocking ? null : onUnlock,
                   icon: isUnlocking
